@@ -27,6 +27,8 @@ changes separate from documentation cleanup unless the task requires both.
 | `src/ReviewMemory.Mcp` | Stdio MCP server exposing `search` and `context` |
 | `tests/ReviewMemory.*.Tests` | xUnit tests for each project |
 | `skills/review-memory/SKILL.md` | Instructions for consuming ReviewMemory during a review |
+| `scripts/package_skill.py` | Build the distributable skill ZIP from an explicit file list |
+| `docs/review-skill.md` | Skill installation, first review, and packaging guide |
 | `docs/specs` | Product intent, architecture, contracts, and roadmap |
 
 Put shared behavior in Core or Storage rather than duplicating it in the CLI
@@ -79,6 +81,19 @@ REVIEWMEMORY_TEST_CONNECTIONSTRING='Host=localhost;Port=5433;Database=reviewmemo
 Run tests that cover changed behavior. For documentation-only changes, check
 links and commands against the implementation. Report checks actually run
 and any database coverage that was unavailable.
+
+For skill or packaging changes, use Python 3.10 or newer:
+
+```sh
+python3 scripts/package_skill.py --check
+python3 -m unittest discover -s tests -p 'test_package_skill.py' -v
+python3 scripts/package_skill.py
+```
+
+The ZIP includes only the files listed in the packager. Update that list and its
+archive-content test when adding a required skill resource. Keep setup docs outside
+the runtime skill package. Review changes to the skill alongside the MCP server's
+instructions so they do not give agents conflicting workflows.
 
 ## Contracts to preserve
 

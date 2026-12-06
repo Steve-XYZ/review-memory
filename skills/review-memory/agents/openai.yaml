@@ -1,0 +1,4 @@
+interface:
+  display_name: "ReviewMemory"
+  short_description: "Review code with repository-specific PR history"
+  default_prompt: "Use $review-memory to review this pull request against its requirements and prior repository discussions."

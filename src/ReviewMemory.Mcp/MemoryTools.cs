@@ -4,8 +4,7 @@ using ModelContextProtocol.Server;
 namespace ReviewMemory.Mcp;
 
 /// <summary>
-/// Registro de los dos tools de lectura del servidor. Solo lectura por diseño:
-/// la memoria se alimenta con el comando index del CLI, nunca desde el agente.
+/// Registers queries over indexed review data. Populate the index with the CLI.
 /// </summary>
 public static class MemoryTools
 {
@@ -14,13 +13,16 @@ public static class MemoryTools
         McpServerTool.Create(service.SearchAsync, new McpServerToolCreateOptions
         {
             Name = "search",
-            Title = "Búsqueda histórica",
+            Title = "Search review history",
             Description = """
-                Busca discusiones históricas de code review por texto libre y/o archivos tocados.
-                Parámetros: query (texto libre), repo (filtro opcional owner/name), files (rutas
-                opcionales, admite lista o csv) y limit (default 10). Devuelve exactamente el mismo
-                JSON que 'reviewmemory search --format json': un array de hits con threadId, repo,
-                number, prTitle, path, line, finding, outcome, reason, score, createdAt y url.
+                Search indexed review discussions by text and/or paths. query is required;
+                use an empty string for path-only search. files is an optional array of
+                repository-relative paths. repo is optional in the schema, but include
+                owner/name when reviewing one repository. limit defaults to 10.
+                Returns the same JSON array as the CLI search command with --format json:
+                threadId, repo, number, prTitle, path, line, finding, outcome, reason, score,
+                createdAt, and url. Results can include the target PR's own threads and
+                discussions on other files in PRs that touched the supplied paths.
                 """,
             ReadOnly = true,
             Idempotent = true,
@@ -29,12 +31,13 @@ public static class MemoryTools
         McpServerTool.Create(service.ContextAsync, new McpServerToolCreateOptions
         {
             Name = "context",
-            Title = "Contexto histórico de un PR",
+            Title = "Find review context for a PR",
             Description = """
-                Recupera las discusiones históricas relevantes para un PR concreto, excluyendo las
-                del propio PR. Parámetros: repo (owner/name, requerido), pr (número, requerido) y
-                limit (default 10). El PR debe estar indexado previamente con 'reviewmemory index'.
-                Devuelve exactamente el mismo JSON que 'reviewmemory context --format json'.
+                Retrieve relevant indexed discussions from the same repository, excluding
+                the target PR's own threads. repo (owner/name) and pr (number) are required;
+                limit defaults to 10. The target PR must already be indexed with the CLI.
+                Uses stored PR data; does not fetch the live diff or apply a date cutoff.
+                Returns the same JSON array as the CLI context command with --format json.
                 """,
             ReadOnly = true,
             Idempotent = true,

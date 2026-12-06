@@ -10,8 +10,8 @@ ranking score, and an inferred discussion outcome.
 
 **Status: early prototype.** The implementation has automated tests, but its value
 in day-to-day reviews has not been validated. This README describes the current
-implementation. The specifications, existing review skill, and runtime messages
-still contain Spanish text.
+implementation. The specifications and some runtime messages still contain
+Spanish text.
 
 ## What it does
 
@@ -162,9 +162,43 @@ Add the local server to `opencode.jsonc` under `mcp.servers`, as described in th
 }
 ```
 
-An experimental [review skill](skills/review-memory/SKILL.md) is already included.
-It requires the ReviewMemory MCP server to be configured and the repository to be
-indexed. Its instructions are still in Spanish; it is not a standalone installer.
+### Codex CLI
+
+Add the server to `~/.codex/config.toml`, using the published executable:
+
+```toml
+[mcp_servers.reviewmemory]
+command = "/absolute/path/to/review-memory/out/mcp/ReviewMemory.Mcp"
+env_vars = ["REVIEWMEMORY_CONNECTIONSTRING"]
+```
+
+This forwards an existing `REVIEWMEMORY_CONNECTIONSTRING` from the environment
+that launches Codex. Use the same database connection as the indexing CLI. Check
+the active connection with `/mcp` in Codex. See the
+[Codex MCP documentation](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
+for other configuration options.
+
+## Use the review skill
+
+The [review-memory skill](skills/review-memory/SKILL.md) guides an agent through an
+independent review, a search of prior discussions, and a check of each applicable
+precedent against the current code. It reports findings suppressed because of
+verified prior decisions and continues with a limitation note when memory is
+unavailable.
+
+Follow the [installation and first-review guide](docs/review-skill.md) for Claude
+Code, OpenCode V2, or Codex CLI. The skill is a separate instruction package; the
+ReviewMemory server and populated database are still required for memory queries.
+
+To build the distributable ZIP with Python 3.10 or newer:
+
+```sh
+python3 scripts/package_skill.py
+```
+
+The result is `out/skills/review-memory.zip`. CI also attaches it to the
+`review-memory-skill` artifact. See the guide for the package contents and download
+steps.
 
 ## Current limitations
 

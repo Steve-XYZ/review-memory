@@ -34,3 +34,16 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet build
       - run: dotnet test --no-build
+
+  package-skill:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/package_skill.py --check
+      - run: python3 -m unittest discover -s tests -p 'test_package_skill.py' -v
+      - run: python3 scripts/package_skill.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: review-memory-skill
+          path: out/skills/review-memory.zip
+          if-no-files-found: error

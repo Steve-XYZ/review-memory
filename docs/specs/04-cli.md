@@ -99,7 +99,9 @@ Una línea por PR a medida que se procesa (visibilidad durante corridas largas),
 Indexados 1 PRs · 1 discusiones · 0 decisiones con desenlace
 ```
 
-El resumen cuenta PRs procesados, hilos totales e hilos con decisión inferida distinta de `unknown`. Todo va a stdout; los errores van a stderr.
+The summary counts indexed pull requests, discussions across all sources, and
+inline threads with a decision other than `unknown`. Results go to stdout and
+diagnostics go to stderr.
 
 ## Salida console (search / context)
 
@@ -142,18 +144,19 @@ Serialización de la lista de hits con `System.Text.Json`: indentada, propiedade
 
 | Campo | Tipo | Descripción |
 |---|---|---|
-| `threadId` | long | Id del comentario raíz del hilo |
+| `threadId` | long | GitHub ID within the source type |
 | `repo` | string | `owner/name` |
 | `number` | int | Número del PR |
 | `prTitle` | string | Título del PR |
-| `path` | string | Archivo del finding |
+| `path` | string | Historical file path, empty for PR-level discussions |
 | `line` | int? | Posición en el diff; ausente si es null |
 | `finding` | string | Cuerpo completo del comentario del reviewer |
 | `outcome` | string | `accepted` \| `rejected` \| `partiallyAccepted` \| `unknown` |
 | `reason` | string? | Razón inferida; ausente si es null |
 | `score` | double | Score combinado sin redondear |
 | `createdAt` | datetime | ISO 8601 con offset (`2026-08-22T02:37:24+00:00`) |
-| `url` | string | `https://github.com/{repo}/pull/{number}#discussion_r{threadId}` |
+| `url` | string | Direct GitHub link with an anchor for the source type |
+| `source` | string? | `reviewSummary` or `closingComment`, omitted for inline threads |
 
 ```json
 [

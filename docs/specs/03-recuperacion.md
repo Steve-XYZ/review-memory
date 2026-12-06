@@ -21,6 +21,9 @@ to_tsvector('english', finding || ' ' || replace(path, '/', ' '))
 
 Participan tanto el comentario del reviewer como la ruta del archivo. Sobre esa columna hay índice GIN (`idx_review_threads_fts`) e índice btree sobre `pr_files.path`.
 
+PR-level discussions use the body for full-text search and the source PR's changed
+files for path matching. They carry no line and have an `unknown` outcome.
+
 ## Señales de ranking
 
 Pesos fijos en código (`RankingWeights`):
@@ -177,18 +180,19 @@ Array de records `SearchHit` serializado con indentación de 2 espacios, `camelC
 
 | Campo | Tipo | Contenido |
 |---|---|---|
-| `threadId` | number | id del comentario raíz del hilo en GitHub |
+| `threadId` | number | GitHub ID within the source type |
 | `repo` | string | `owner/name` |
 | `number` | number | número del PR |
 | `prTitle` | string | título del PR |
-| `path` | string | archivo discutido |
+| `path` | string | Historical file path, empty for PR-level discussions |
 | `line` | number \| ausente | línea, si la hay |
 | `finding` | string | preocupación del reviewer |
 | `outcome` | string | `accepted` \| `rejected` \| `partiallyAccepted` \| `unknown` |
 | `reason` | string \| ausente | evidencia del desenlace |
 | `score` | number | score [0, 1] calculado en SQL |
 | `createdAt` | string ISO 8601 | fecha del hilo |
-| `url` | string | `https://github.com/{repo}/pull/{number}#discussion_r{threadId}` |
+| `url` | string | Direct GitHub link with an anchor for the source type |
+| `source` | string \| absent | `reviewSummary` or `closingComment`, omitted for inline threads |
 
 ```json
 [

@@ -44,14 +44,17 @@ An empty array means no matches in this query, not proof that no history exists.
 | Fields | Meaning |
 | --- | --- |
 | `repo`, `number`, `prTitle` | Source repository and PR |
-| `threadId`, `url` | Source review thread and a link to inspect it |
-| `path`, optional `line` | Historical file and diff position, not a current source location |
-| `finding` | Original review concern; full replies are not included |
+| `threadId`, `url` | GitHub numeric ID and direct source link. Use the URL to identify a discussion across source types. |
+| Optional `source` | `reviewSummary` or `closingComment` for PR-level discussions. Inline threads omit this field. |
+| `path`, optional `line` | Historical file and diff position. PR-level discussions have an empty `path` and omit `line`. |
+| `finding` | Original discussion text. Inline results include the root comment. |
 | `outcome`, optional `reason` | Keyword-inferred outcome and a possibly truncated reason |
 | `score` | Retrieval ranking, not confidence in a decision |
-| `createdAt` | Thread creation time, not the time of every reply or decision |
+| `createdAt` | Inline thread creation, review submission, or closing comment creation time |
 
 JSON outcomes are `accepted`, `rejected`, `partiallyAccepted`, and `unknown`.
+PR-level discussions have an `unknown` outcome. Read the source text to determine
+what was decided and why.
 There is no `confidence`, manual/inferred provenance, or `resolved` field in a hit.
 Do not manufacture those fields. A resolved GitHub thread is not proof of acceptance.
 

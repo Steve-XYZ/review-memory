@@ -82,6 +82,51 @@ public sealed class StorageIntegrationTests
     }
 
     [Fact]
+    public async Task Pr_level_discussions_keep_distinct_sources_and_follow_reindexing()
+    {
+        if (ConnectionString is null)
+        {
+            return;
+        }
+
+        var repo = $"smoke/{Guid.NewGuid():N}";
+        await using var dataSource = NpgsqlDataSource.Create(ConnectionString);
+        await DbMigrations.ApplyAsync(dataSource);
+        var index = new IndexRepository(dataSource);
+        var search = new SearchRepository(dataSource);
+        var id = NewThreadId();
+        var timestamp = DateTimeOffset.UtcNow.AddDays(-1);
+        var summary = new PullRequestDiscussionData(id, PullRequestDiscussionSource.ReviewSummary,
+            "Clarify keyboard selection.", timestamp);
+        var closingComment = new PullRequestDiscussionData(id, PullRequestDiscussionSource.ClosingComment,
+            "Closing until focus and selection use distinct styles.", timestamp);
+        var pr = SamplePullRequest(repo, 1, id) with { Discussions = [summary, closingComment] };
+        var target = SamplePullRequest(repo, 2) with { Discussions = [summary] };
+        await index.UpsertAsync(pr);
+        await MarkDecisionManualAsync(dataSource, id);
+        Assert.Equal((3, 1), await index.UpsertAsync(pr));
+        await index.UpsertAsync(target);
+
+        var hits = await search.ContextForPullRequestAsync(repo, 2);
+        Assert.Equal(3, hits.Count);
+        Assert.All(hits, hit => Assert.Equal(1, hit.Number));
+        Assert.Equal(DecisionOutcome.Rejected, Assert.Single(hits, hit => hit.Source is null).Outcome);
+        var closingHit = Assert.Single(hits, hit => hit.Source is PullRequestDiscussionSource.ClosingComment);
+        Assert.Equal($"https://github.com/{repo}/pull/1#issuecomment-{id}", closingHit.Url);
+        Assert.Empty(closingHit.Path);
+        Assert.Null(closingHit.Line);
+        Assert.Equal(DecisionOutcome.Unknown, closingHit.Outcome);
+
+        await index.UpsertAsync(pr with { Discussions = [summary with { Body = "Preserve navigation feedback." }] });
+        var revised = Assert.Single(await search.SearchAsync(new SearchQuery("navigation feedback", repo)));
+        Assert.Equal($"https://github.com/{repo}/pull/1#pullrequestreview-{id}", revised.Url);
+        Assert.Empty(await search.SearchAsync(new SearchQuery("distinct styles", repo)));
+        var after = await search.ContextForPullRequestAsync(repo, 2);
+        Assert.Equal(2, after.Count);
+        Assert.Equal(DecisionOutcome.Rejected, Assert.Single(after, hit => hit.Source is null).Outcome);
+    }
+
+    [Fact]
     public async Task Reindex_del_mismo_pr_mantiene_conteos_y_hash_estable()
     {
         if (ConnectionString is null)

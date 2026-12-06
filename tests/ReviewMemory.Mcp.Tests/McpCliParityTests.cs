@@ -71,7 +71,10 @@ public sealed class McpCliParityTests
         await DbMigrations.ApplyAsync(dataSource);
         var index = new IndexRepository(dataSource);
         await index.UpsertAsync(SamplePullRequest(repo, 7, DecisionOutcome.Accepted));
-        await index.UpsertAsync(SamplePullRequest(repo, 8, DecisionOutcome.Rejected));
+        var source = SamplePullRequest(repo, 8, DecisionOutcome.Rejected);
+        var comment = new PullRequestDiscussionData(source.Threads[0].Id, PullRequestDiscussionSource.ClosingComment,
+            "Closing because the provider transaction key is already enforced.", source.UpdatedAt);
+        await index.UpsertAsync(source with { Discussions = [comment] });
         var service = new MemoryService(() => ConnectionString);
 
         var cli = CliProcess.Run(
@@ -79,8 +82,11 @@ public sealed class McpCliParityTests
             "--format", "json", "--connection-string", ConnectionString);
         var tool = await service.ContextAsync(repo, 7);
 
-        var parity = AssertParity(cli, tool, expectedHits: 1);
-        Assert.Equal(8, (int)parity[0]!.GetProperty("number").GetInt32());
+        var parity = AssertParity(cli, tool, expectedHits: 2);
+        Assert.All(parity, hit => Assert.Equal(8, hit.GetProperty("number").GetInt32()));
+        var closingHit = Assert.Single(parity, hit => hit.TryGetProperty("source", out _));
+        Assert.Equal("closingComment", closingHit.GetProperty("source").GetString());
+        Assert.Equal($"https://github.com/{repo}/pull/8#issuecomment-{comment.Id}", closingHit.GetProperty("url").GetString());
     }
 
     private static JsonElement[] AssertParity(CliProcess.Result cli, ModelContextProtocol.Protocol.CallToolResult tool, int expectedHits)

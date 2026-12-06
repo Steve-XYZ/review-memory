@@ -1,82 +1,138 @@
 # ReviewMemory
 
-Memoria institucional para code review. No es otro "AI reviewer": es la memoria que cualquier reviewer —humano, Codex, Claude, Copilot— consulta antes de revisar un PR.
+ReviewMemory retrieves past GitHub pull request review discussions so people and
+coding agents can consult repository history during code review.
 
-```
-reviewmemory context Shirka-Corporation/player-manager --pr 2268
-```
+It indexes pull requests, changed files, and inline review threads in PostgreSQL.
+Use the CLI or the stdio MCP server to search that history and find context for an
+indexed PR. Results include the original finding, file location, source link,
+ranking score, and an inferred discussion outcome.
 
-```
-3 discusión(es) históricamente relevante(s)
+**Status: early prototype.** The implementation has automated tests, but its value
+in day-to-day reviews has not been validated. This README describes the current
+implementation. The specifications, existing review skill, and runtime messages
+still contain Spanish text.
 
-1. HIGH — Provider callbacks could be processed twice.
-   Similitud: 0.91
-   PR #1943 (Shirka-Corporation/player-manager) · 2026-03-10
-   File: src/AdJoePayoutHandler.cs:120
-   ...
-```
+## What it does
 
-El agente que revisa tu PR sabe qué preocupaciones son históricamente relevantes y cuáles ya fueron descartadas por el equipo. Eso vale más que meter veinte reglas más en `AGENTS.md`.
+- Indexes recently updated GitHub PRs and their inline review discussions.
+- Searches indexed discussions by text and changed file paths.
+- Retrieves context from other indexed PRs in the same repository.
+- Ranks results using PostgreSQL full-text search, file overlap, and recency.
+- Exposes the same result format through the CLI and MCP tools.
 
-**La memoria es el producto; el LLM reviewer no lo es.**
+ReviewMemory reads GitHub data and stores an index in your database. It does not
+post reviews, approve PRs, or modify the repositories it indexes. Historical
+discussions provide evidence to inspect; they do not establish that the current
+code is correct.
 
-## Stack
+## Quick start
 
-.NET 10 · System.CommandLine · Octokit · Npgsql (PostgreSQL full-text search) · ModelContextProtocol (servidor MCP stdio) · xUnit
+Requirements:
 
-## Comandos
+- .NET 10 SDK.
+- Docker with Docker Compose, or an existing PostgreSQL 17 database.
+- Access to the GitHub repository you want to index. Set `GITHUB_TOKEN` in your
+  environment before the indexing example, including for public repositories.
+  Indexing makes several API requests per PR and can exhaust unauthenticated
+  limits. Use a token with read access to the selected repository.
 
-```bash
-# indexar los últimos N PRs de un repositorio
-reviewmemory index Shirka-Corporation/player-manager --last 200
+Run these commands from a terminal:
 
-# buscar discusiones históricas por texto y/o archivos tocados
-reviewmemory search "duplicate lotto transaction" --repo Shirka-Corporation/player-manager
-reviewmemory search "retry idempotency" --files src/LottoPendingTransactionProcessor.cs
-
-# contexto histórico relevante para un PR concreto (excluye sus propias discusiones)
-reviewmemory context Shirka-Corporation/player-manager --pr 2268 --limit 5
-```
-
-`--format json` devuelve el mismo resultado serializado para consumo de agentes.
-
-## Servidor MCP
-
-La misma memoria, expuesta como tools MCP de solo lectura sobre stdio: los agentes (Claude Code, OpenCode, Codex, Copilot, Cursor…) consultan el historial sin invocar el CLI ni saber nada de Postgres.
-
-| Tool | Parámetros | Equivale a |
-|---|---|---|
-| `search` | `query`, `repo` (opcional), `files` (opcional), `limit` (opcional) | `reviewmemory search --format json` |
-| `context` | `repo`, `pr`, `limit` (opcional) | `reviewmemory context --format json` |
-
-Cada tool devuelve exactamente el mismo JSON que el comando homónimo del CLI con `--format json`. No hay tools de escritura: la memoria se alimenta con `index`, nunca desde el agente consumidor. Si la BD no está accesible, la respuesta es un error estructurado (`isError: true` con código y mensaje) y el proceso sigue vivo.
-
-### Ejecutar
-
-```bash
-docker compose up -d db                       # la BD debe estar levantada
-dotnet run --project src/ReviewMemory.Mcp     # servidor MCP sobre stdio
+```sh
+git clone https://github.com/Steve-XYZ/review-memory.git
+cd review-memory
+docker compose up -d --wait db
+dotnet build
 ```
 
-Como herramienta .NET autocontenida: publica una vez con el RID de tu plataforma (`linux-x64`, `osx-arm64`, `win-x64`…) y apunta cada cliente al binario resultante; no requiere .NET instalado en la máquina que ejecuta el server.
+Replace `owner/repo` and `123` below with a repository you can access and a PR
+number in that repository:
 
-```bash
-dotnet publish src/ReviewMemory.Mcp -c Release -r linux-x64 --self-contained true -o publish/mcp
-./publish/mcp/ReviewMemory.Mcp                # binario autocontenido del server
+```sh
+# Index the 50 most recently updated PRs, including open, closed, and merged PRs.
+dotnet run --no-build --project src/ReviewMemory.Cli -- index owner/repo --last 50
+
+# Search the indexed review history.
+dotnet run --no-build --project src/ReviewMemory.Cli -- search "retry idempotency" --repo owner/repo
+
+# Get context for an indexed PR, excluding that PR's own discussions.
+dotnet run --no-build --project src/ReviewMemory.Cli -- context owner/repo --pr 123 --limit 5 --format json
 ```
 
-La conexión se resuelve igual que en el CLI: variable `REVIEWMEMORY_CONNECTIONSTRING` o, por defecto, la BD local de docker-compose (`localhost:5433`).
+The target PR must be included in the index before `context` can use it. Increase
+`--last` and index again if the target was outside the selected set. Re-run
+`index` to refresh the history; queries do not fetch new discussions from GitHub.
 
-### Registro en Claude Code
+To search by file paths without a text query:
 
-En el `.mcp.json` del proyecto (o en la configuración global):
+```sh
+dotnet run --no-build --project src/ReviewMemory.Cli -- search "" --repo owner/repo --files "src/Payments/CallbackHandler.cs"
+```
+
+`--files` accepts comma-separated paths. Keep `--repo` explicit when searching one
+project: omitting it searches across the repositories in the database.
+
+## Configuration
+
+| Variable | Purpose |
+| --- | --- |
+| `GITHUB_TOKEN` | GitHub authentication for indexing; also enables the GraphQL lookup of thread resolution state. |
+| `REVIEWMEMORY_CONNECTIONSTRING` | Runtime PostgreSQL connection. Defaults to the local Compose database on port `5433`. |
+| `REVIEWMEMORY_TEST_CONNECTIONSTRING` | Separate database connection for integration tests. See [AGENTS.md](AGENTS.md#verification). |
+
+The local runtime connection defaults to:
+
+```text
+Host=localhost;Port=5433;Database=reviewmemory;Username=reviewmemory;Password=reviewmemory
+```
+
+The bundled database credentials are for local development. CLI options
+`--token` and `--connection-string` override the corresponding environment
+variables. Schema migrations are applied when the CLI or MCP service opens the
+database.
+
+## Use with an MCP client
+
+The stdio MCP server exposes two tools over indexed review data:
+
+| Tool | Parameters | Equivalent CLI operation |
+| --- | --- | --- |
+| `search` | `query`; optional `repo`, `files`, `limit` | `search --format json` |
+| `context` | `repo`, `pr`; optional `limit` | `context --format json` |
+
+Both tools return the same result JSON as the corresponding CLI command.
+Failures return structured tool errors. Use the CLI's `index` command to populate
+or refresh the data; the MCP server has no indexing tool.
+
+For local development, start the server with:
+
+```sh
+dotnet run --project src/ReviewMemory.Mcp
+```
+
+For client configuration, publish a self-contained executable:
+
+```sh
+dotnet publish src/ReviewMemory.Mcp -c Release -r linux-x64 --self-contained true -o out/mcp
+```
+
+Replace `linux-x64` with the runtime identifier for your machine, such as
+`osx-arm64` or `win-x64`. The published executable does not need a separately
+installed .NET runtime. On Windows, use `ReviewMemory.Mcp.exe` in the paths below.
+The database must still be available.
+
+### Claude Code
+
+Add the server to the reviewed project's `.mcp.json`, using an absolute path to
+the published executable:
 
 ```json
 {
   "mcpServers": {
     "reviewmemory": {
       "type": "stdio",
-      "command": "/ruta/absoluta/a/review-memory/publish/mcp/ReviewMemory.Mcp",
+      "command": "/absolute/path/to/review-memory/out/mcp/ReviewMemory.Mcp",
       "env": {
         "REVIEWMEMORY_CONNECTIONSTRING": "Host=localhost;Port=5433;Database=reviewmemory;Username=reviewmemory;Password=reviewmemory"
       }
@@ -85,83 +141,62 @@ En el `.mcp.json` del proyecto (o en la configuración global):
 }
 ```
 
-### Registro en OpenCode
+### OpenCode V2
 
-En `opencode.json`:
+Add the local server to `opencode.jsonc` under `mcp.servers`, as described in the
+[OpenCode MCP configuration](https://opencode.ai/docs/mcp-servers/):
 
 ```json
 {
   "mcp": {
-    "reviewmemory": {
-      "type": "local",
-      "command": ["/ruta/absoluta/a/review-memory/publish/mcp/ReviewMemory.Mcp"],
-      "environment": {
-        "REVIEWMEMORY_CONNECTIONSTRING": "Host=localhost;Port=5433;Database=reviewmemory;Username=reviewmemory;Password=reviewmemory"
+    "servers": {
+      "reviewmemory": {
+        "type": "local",
+        "command": ["/absolute/path/to/review-memory/out/mcp/ReviewMemory.Mcp"],
+        "environment": {
+          "REVIEWMEMORY_CONNECTIONSTRING": "Host=localhost;Port=5433;Database=reviewmemory;Username=reviewmemory;Password=reviewmemory"
+        }
       }
     }
   }
 }
 ```
 
-## Skill de review
+An experimental [review skill](skills/review-memory/SKILL.md) is already included.
+It requires the ReviewMemory MCP server to be configured and the repository to be
+indexed. Its instructions are still in Spanish; it is not a standalone installer.
 
-El consumo real de la memoria en el flujo de trabajo ([06-roadmap](docs/specs/06-roadmap.md) §4): una skill que ordena el review como *ticket → inspección del diff → consulta de memoria → validación de cada hallazgo contra el historial*. Un finding que contradice una decisión `rejected` se omite o se marca como «ya discutido y descartado» citando el hilo; uno respaldado por una discusión `accepted` gana peso y cita su precedente; nada se descarta en silencio. La skill está versionada en [`skills/review-memory/SKILL.md`](skills/review-memory/SKILL.md).
+## Current limitations
 
-Requisito previo: el [servidor MCP](#servidor-mcp) registrado en el cliente que ejecute la skill.
+- The index covers the selected PRs and their inline review threads, not every
+  general PR conversation or review summary.
+- Retrieval uses full-text search, file overlap, and recency. Embeddings and
+  post-review learning are not implemented.
+- Discussion outcomes (`accepted`, `rejected`, `partiallyAccepted`, `unknown` in JSON)
+  come from keyword rules and can be wrong. Check the original discussion and
+  current code before relying on them. GitHub's thread `resolved` state is a
+  separate signal.
+- `context` excludes the target PR's own discussions, but it does not apply a
+  historical date cutoff. Evaluating an old PR requires controlling which later
+  discussions are included in the index.
+- Results sent to a coding agent become part of that agent's context. A local
+  database does not mean the selected agent processes those results locally.
 
-### Instalación por proyecto
+## Development
 
-**Claude Code** — copia o enlaza la skill dentro del proyecto revisado:
+The solution uses .NET 10, System.CommandLine, Octokit, Npgsql,
+ModelContextProtocol, and xUnit.
 
-```bash
-mkdir -p .claude/skills
-cp -r /ruta/a/review-memory/skills/review-memory .claude/skills/
+```sh
+dotnet build
+dotnet test --no-build
 ```
 
-**OpenCode** — misma estructura (`<nombre>/SKILL.md` con frontmatter `name` + `description`): colócala en `.opencode/skills/review-memory/` o reutiliza el `.claude/skills/` anterior, que OpenCode también descubre a nivel de proyecto. Verificada end-to-end solo con Claude Code; el descubrimiento de ambas rutas en OpenCode consta en su documentación de Agent Skills.
+Database-backed tests return early if `REVIEWMEMORY_TEST_CONNECTIONSTRING` is
+unset. Follow the [verification instructions in AGENTS.md](AGENTS.md#verification)
+to run them against a dedicated disposable database.
 
-## Configuración
-
-| Variable | Uso |
-|---|---|
-| `GITHUB_TOKEN` | token de GitHub para `index` (sin token: 60 req/h) |
-| `REVIEWMEMORY_CONNECTIONSTRING` | conexión Postgres; por defecto la BD local de docker-compose |
-
-```bash
-docker compose up -d          # Postgres 17 en localhost:5433 (evita el 5432 típico de otras BD locales)
-dotnet run --project src/ReviewMemory.Cli -- index owner/name --last 50
-```
-
-| Exit code | Significado |
-|---|---|
-| 0 | éxito |
-| 1 | error en tiempo de ejecución (GitHub, red, base de datos) |
-| 2 | uso inválido o entidad no encontrada |
-
-## Qué hace el ranking (etapa 1)
-
-Sin IA. Tres señales combinadas sobre las discusiones de review indexadas:
-
-- **Full-text search**: `tsvector` generado sobre el comentario del reviewer + la ruta del archivo (`websearch_to_tsquery`, índice GIN).
-- **Solapamiento de archivos**: proporción de rutas consultadas que el PR candidato tocó.
-- **Recencia**: decaimiento exponencial con constante temporal de 120 días (mitad del factor ≈83 días; detalle en `docs/specs/03-recuperacion.md`).
-
-Cada hilo lleva una **decisión inferida** (`accepted` / `rejected` / `partially_accepted` / `unknown`) a partir de señales léxicas deterministas en las respuestas; señales contradictorias quedan como `unknown` en lugar de adivinar.
-
-## Estado: bases de la etapa 1
-
-- [x] Solución `ReviewMemory.slnx`: Cli · Core · GitHub · Storage (+ tests)
-- [x] Esquema PostgreSQL con migraciones embebidas (`schema_migrations`)
-- [x] Ingesta REST de GitHub: PRs, archivos, hunks, comentarios agrupados en hilos
-- [x] Búsqueda FTS + solapamiento + recencia; comando `context` que excluye el propio PR
-- [x] CI (build + tests contra Postgres real)
-- [ ] Specs en `docs/specs/`
-- [x] Estado "resolved" de hilos vía GraphQL (degrada sin romper la indexación)
-- [x] Re-indexado incremental por hash de contenido
-- [x] MCP server stdio con tools `search` y `context`, paridad JSON con el CLI
-- [x] Skill de review guiada por la memoria (`skills/review-memory`)
-- [ ] embeddings/pgvector · aprendizaje post-review
-
-## Documentación
-
-Las specs de la siguiente etapa se escriben en [docs/specs](docs/specs/README.md).
+- [AGENTS.md](AGENTS.md): repository map, commands, and guidance for coding agents.
+- [Specification index](docs/specs/README.md): product intent, architecture,
+  retrieval, CLI contracts, decision inference, and roadmap.
+- [CI workflow](.github/workflows/ci.yml): build and test configuration.

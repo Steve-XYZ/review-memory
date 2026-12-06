@@ -16,9 +16,15 @@ public sealed record SearchHit(
     DecisionOutcome Outcome,
     string? Reason,
     double Score,
-    DateTimeOffset CreatedAt)
+    DateTimeOffset CreatedAt,
+    PullRequestDiscussionSource? Source = null)
 {
-    public string Url => $"https://github.com/{Repo}/pull/{Number}#discussion_r{ThreadId}";
+    public string Url => $"https://github.com/{Repo}/pull/{Number}#{Source switch
+    {
+        PullRequestDiscussionSource.ReviewSummary => "pullrequestreview-",
+        PullRequestDiscussionSource.ClosingComment => "issuecomment-",
+        _ => "discussion_r",
+    }}{ThreadId}";
 }
 
 public static class SearchRenderer
@@ -50,9 +56,14 @@ public static class SearchRenderer
             writer.WriteLine($"{i + 1}. {band} — {Truncate(FirstLine(hit.Finding), 72)}");
             writer.WriteLine($"   Similitud: {hit.Score:0.00}");
             writer.WriteLine($"   PR #{hit.Number} ({hit.Repo}) · {hit.CreatedAt:yyyy-MM-dd}");
-            writer.WriteLine($"   File: {hit.Path}{LineSuffix(hit.Line)}");
+            writer.WriteLine(hit.Source switch
+            {
+                PullRequestDiscussionSource.ReviewSummary => "   Source: PR review summary",
+                PullRequestDiscussionSource.ClosingComment => "   Source: PR closing comment",
+                _ => $"   File: {hit.Path}{LineSuffix(hit.Line)}",
+            });
             writer.WriteLine();
-            writer.WriteLine("   Preocupación previa del reviewer:");
+            writer.WriteLine(hit.Source is null ? "   Preocupación previa del reviewer:" : "   PR discussion:");
             writer.WriteLine($"   {Indent(Truncate(hit.Finding.Replace('\n', ' '), 240))}");
             if (hit.Outcome is not DecisionOutcome.Unknown || hit.Reason is not null)
             {

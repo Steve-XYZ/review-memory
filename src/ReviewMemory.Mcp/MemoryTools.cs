@@ -21,7 +21,8 @@ public static class MemoryTools
                 owner/name when reviewing one repository. limit defaults to 10.
                 Returns the same JSON array as the CLI search command with --format json:
                 threadId, repo, number, prTitle, path, line, finding, outcome, reason, score,
-                createdAt, and url. Results can include the target PR's own threads and
+                createdAt, url, and source for PR review summaries or closing comments.
+                Results can include the target PR's own discussions and
                 discussions on other files in PRs that touched the supplied paths.
                 """,
             ReadOnly = true,
@@ -34,7 +35,7 @@ public static class MemoryTools
             Title = "Find review context for a PR",
             Description = """
                 Retrieve relevant indexed discussions from the same repository, excluding
-                the target PR's own threads. repo (owner/name) and pr (number) are required;
+                the target PR's own discussions. repo (owner/name) and pr (number) are required;
                 limit defaults to 10. The target PR must already be indexed with the CLI.
                 Uses stored PR data; does not fetch the live diff or apply a date cutoff.
                 Returns the same JSON array as the CLI context command with --format json.

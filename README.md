@@ -3,10 +3,11 @@
 ReviewMemory retrieves past GitHub pull request review discussions so people and
 coding agents can consult repository history during code review.
 
-It indexes pull requests, changed files, and inline review threads in PostgreSQL.
+It indexes pull requests, changed files, inline review threads, submitted review
+summaries, and closing comments in PostgreSQL.
 Use the CLI or the stdio MCP server to search that history and find context for an
-indexed PR. Results include the original finding, file location, source link,
-ranking score, and an inferred discussion outcome.
+indexed PR. Results include the original text, its source link and ranking score,
+plus a file location and inferred outcome where applicable.
 
 **Status: early prototype.** The implementation has automated tests, but its value
 in day-to-day reviews has not been validated. This README describes the current
@@ -15,7 +16,7 @@ Spanish text.
 
 ## What it does
 
-- Indexes recently updated GitHub PRs and their inline review discussions.
+- Indexes recently updated GitHub PRs and their review discussions.
 - Searches indexed discussions by text and changed file paths.
 - Retrieves context from other indexed PRs in the same repository.
 - Ranks results using PostgreSQL full-text search, file overlap, and recency.
@@ -202,13 +203,15 @@ steps.
 
 ## Current limitations
 
-- The index covers the selected PRs and their inline review threads, not every
-  general PR conversation or review summary.
+- Closing comments are selected from PR conversation comments by the person who
+  closed the PR within five minutes before or after the close event. Regular
+  conversation comments outside that window are excluded.
 - Retrieval uses full-text search, file overlap, and recency. Embeddings and
   post-review learning are not implemented.
-- Discussion outcomes (`accepted`, `rejected`, `partiallyAccepted`, `unknown` in JSON)
-  come from keyword rules and can be wrong. Check the original discussion and
-  current code before relying on them. GitHub's thread `resolved` state is a
+- Inline thread outcomes (`accepted`, `rejected`, `partiallyAccepted`, `unknown`
+  in JSON) come from keyword rules and can be wrong. PR-level discussions retain
+  the original text with an `unknown` outcome. Check the original discussion and
+  current code before relying on either. GitHub's thread `resolved` state is a
   separate signal.
 - `context` excludes the target PR's own discussions, but it does not apply a
   historical date cutoff. Evaluating an old PR requires controlling which later

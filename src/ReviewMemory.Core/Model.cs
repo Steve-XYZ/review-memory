@@ -40,6 +40,18 @@ public sealed record ReviewThreadData(
     ReviewCommentData Finding,
     IReadOnlyList<ReviewCommentData> Replies);
 
+public enum PullRequestDiscussionSource
+{
+    ReviewSummary,
+    ClosingComment,
+}
+
+public sealed record PullRequestDiscussionData(
+    long Id,
+    PullRequestDiscussionSource Source,
+    string Body,
+    DateTimeOffset CreatedAt);
+
 public sealed record PullRequestData(
     string Repo,
     int Number,
@@ -51,7 +63,10 @@ public sealed record PullRequestData(
     DateTimeOffset UpdatedAt,
     DateTimeOffset? MergedAt,
     IReadOnlyList<PullRequestFileData> Files,
-    IReadOnlyList<ReviewThreadData> Threads);
+    IReadOnlyList<ReviewThreadData> Threads)
+{
+    public IReadOnlyList<PullRequestDiscussionData> Discussions { get; init; } = [];
+}
 
 /// <summary>
 /// Fuente de historial de PRs. La implementación productiva habla con la API

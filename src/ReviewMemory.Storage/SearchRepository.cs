@@ -9,6 +9,15 @@ namespace ReviewMemory.Storage;
 public sealed class SearchRepository(NpgsqlDataSource dataSource)
 {
     private const string SelectSql = """
+        WITH discussions AS (
+            SELECT t.id, t.pr_repo, t.pr_number, t.path, t.line, t.finding, d.outcome, d.reason,
+                   t.created_at, t.search_vec, NULL::text AS source
+            FROM review_threads t
+            LEFT JOIN decisions d ON d.thread_id = t.id
+            UNION ALL
+            SELECT id, pr_repo, pr_number, '', NULL, body, NULL, NULL, created_at, search_vec, source
+            FROM pr_discussions
+        )
         SELECT
             t.id          AS thread_id,
             t.pr_repo     AS repo,
@@ -17,8 +26,8 @@ public sealed class SearchRepository(NpgsqlDataSource dataSource)
             t.path,
             t.line,
             t.finding,
-            d.outcome     AS outcome,
-            d.reason      AS reason,
+            t.outcome,
+            t.reason,
             t.created_at  AS created_at,
             @w_text * CASE WHEN @has_text
                       THEN LEAST(1.0, ts_rank(t.search_vec, websearch_to_tsquery('english', @text)) * @text_scale)
@@ -30,10 +39,10 @@ public sealed class SearchRepository(NpgsqlDataSource dataSource)
                     ON f.pr_repo = t.pr_repo AND f.pr_number = t.pr_number AND f.path = q.path
               ), 0)
             + @w_recency * exp(- GREATEST(EXTRACT(EPOCH FROM (now() - t.created_at)) / 86400.0, 0) / @half_life_days)
-                     AS score
-        FROM review_threads t
+                     AS score,
+            t.source
+        FROM discussions t
         JOIN pull_requests p ON p.repo = t.pr_repo AND p.number = t.pr_number
-        LEFT JOIN decisions d ON d.thread_id = t.id
         WHERE (@repo IS NULL OR t.pr_repo = @repo)
           AND (@text_is_filter = false OR @has_text = false
                OR t.search_vec @@ websearch_to_tsquery('english', @text))
@@ -173,7 +182,8 @@ public sealed class SearchRepository(NpgsqlDataSource dataSource)
                 Outcome: ParseOutcome(reader.IsDBNull(7) ? null : reader.GetString(7)),
                 Reason: reader.IsDBNull(8) ? null : reader.GetString(8),
                 CreatedAt: reader.GetFieldValue<DateTimeOffset>(9),
-                Score: reader.GetDouble(10)));
+                Score: reader.GetDouble(10),
+                Source: reader.IsDBNull(11) ? null : Enum.Parse<PullRequestDiscussionSource>(reader.GetString(11))));
         }
 
         return hits;

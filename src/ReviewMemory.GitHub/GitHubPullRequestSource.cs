@@ -17,6 +17,8 @@ namespace ReviewMemory.GitHub;
 /// </summary>
 public sealed class GitHubPullRequestSource : IPullRequestSource
 {
+    private static readonly TimeSpan ClosingCommentWindow = TimeSpan.FromMinutes(5);
+
     private static readonly IReadOnlyDictionary<long, bool> NoResolvedStates =
         new Dictionary<long, bool>();
 
@@ -31,9 +33,9 @@ public sealed class GitHubPullRequestSource : IPullRequestSource
     }
 
     internal GitHubPullRequestSource(
-        string? token, Action<string>? graphQlDegraded, GitHubGraphQLClient? graphQl)
+        string? token, Action<string>? graphQlDegraded, GitHubGraphQLClient? graphQl, GitHubClient? client = null)
     {
-        _client = new GitHubClient(new ProductHeaderValue("review-memory"));
+        _client = client ?? new GitHubClient(new ProductHeaderValue("review-memory"));
         if (!string.IsNullOrWhiteSpace(token))
         {
             _client.Credentials = new Credentials(token);
@@ -90,6 +92,8 @@ public sealed class GitHubPullRequestSource : IPullRequestSource
     {
         var files = await _client.PullRequest.Files(owner, name, pullRequest.Number);
         var comments = await _client.PullRequest.ReviewComment.GetAll(owner, name, pullRequest.Number);
+        var reviews = await _client.PullRequest.Review.GetAll(owner, name, pullRequest.Number);
+        var closingComments = await LoadClosingCommentsAsync(owner, name, pullRequest);
         var resolvedStates = await ResolvedStatesOrEmptyAsync(owner, name, pullRequest.Number, cancellationToken);
 
         return new PullRequestData(
@@ -103,7 +107,45 @@ public sealed class GitHubPullRequestSource : IPullRequestSource
             UpdatedAt: pullRequest.UpdatedAt,
             MergedAt: pullRequest.MergedAt,
             Files: [.. files.Select(MapFile)],
-            Threads: WithResolved(BuildThreads(comments), resolvedStates));
+            Threads: WithResolved(BuildThreads(comments), resolvedStates))
+        {
+            Discussions =
+            [
+                .. reviews.Where(review => review.State != PullRequestReviewState.Pending &&
+                                           review.SubmittedAt != default && !string.IsNullOrWhiteSpace(review.Body))
+                    .Select(review => new PullRequestDiscussionData(review.Id, PullRequestDiscussionSource.ReviewSummary,
+                        review.Body, review.SubmittedAt)),
+                .. closingComments,
+            ],
+        };
+    }
+
+    private async Task<IReadOnlyList<PullRequestDiscussionData>> LoadClosingCommentsAsync(
+        string owner, string name, Octokit.PullRequest pullRequest)
+    {
+        if (pullRequest.ClosedAt is not { } closedAt)
+        {
+            return [];
+        }
+
+        var events = await _client.Issue.Events.GetAllForIssue(owner, name, pullRequest.Number);
+        var closer = events.LastOrDefault(item => item.Event == EventInfoState.Closed && item.CreatedAt == closedAt)
+            ?.Actor?.Login;
+        if (string.IsNullOrEmpty(closer))
+        {
+            return [];
+        }
+
+        var from = closedAt - ClosingCommentWindow;
+        var until = closedAt + ClosingCommentWindow;
+        var comments = await _client.Issue.Comment.GetAllForIssue(owner, name, pullRequest.Number,
+            new IssueCommentRequest { Since = from });
+        return comments.Where(comment => string.Equals(comment.User?.Login, closer, StringComparison.OrdinalIgnoreCase) &&
+                                         comment.CreatedAt >= from && comment.CreatedAt <= until &&
+                                         !string.IsNullOrWhiteSpace(comment.Body))
+            .Select(comment => new PullRequestDiscussionData(comment.Id, PullRequestDiscussionSource.ClosingComment,
+                comment.Body, comment.CreatedAt))
+            .ToArray();
     }
 
     /// <summary>

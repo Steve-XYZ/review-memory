@@ -26,6 +26,7 @@ public sealed class IndexRepository(NpgsqlDataSource dataSource)
 
         await UpsertPullRequestAsync(connection, transaction, pullRequest, cancellationToken);
         await ReplaceFilesAsync(connection, transaction, pullRequest, cancellationToken);
+        await ReconcileDiscussionsAsync(connection, transaction, pullRequest, cancellationToken);
 
         var existingHashes = await LoadThreadHashesAsync(
             connection, transaction, pullRequest, cancellationToken);
@@ -82,7 +83,37 @@ public sealed class IndexRepository(NpgsqlDataSource dataSource)
             connection, transaction, pullRequest, cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
-        return (pullRequest.Threads.Count, decisions);
+        return (pullRequest.Threads.Count + pullRequest.Discussions.Count, decisions);
+    }
+
+    private static async Task ReconcileDiscussionsAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction,
+        PullRequestData pr, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            WITH incoming AS (
+                SELECT * FROM unnest(@sources, @ids, @bodies, @timestamps) AS items(source, id, body, created_at)
+            ), removed AS (
+                DELETE FROM pr_discussions d
+                WHERE d.pr_repo = @repo AND d.pr_number = @number
+                  AND NOT EXISTS (SELECT 1 FROM incoming i WHERE (i.source, i.id) = (d.source, d.id))
+            )
+            INSERT INTO pr_discussions (pr_repo, pr_number, source, id, body, created_at)
+            SELECT @repo, @number, source, id, body, created_at FROM incoming
+            ON CONFLICT (pr_repo, pr_number, source, id) DO UPDATE SET
+                body = EXCLUDED.body,
+                created_at = EXCLUDED.created_at
+            WHERE (pr_discussions.body, pr_discussions.created_at) IS DISTINCT FROM (EXCLUDED.body, EXCLUDED.created_at)
+            """;
+
+        await using var command = new NpgsqlCommand(sql, connection, transaction);
+        command.Parameters.AddWithValue("repo", pr.Repo);
+        command.Parameters.AddWithValue("number", pr.Number);
+        command.Parameters.AddWithValue("sources", pr.Discussions.Select(d => d.Source.ToString()).ToArray());
+        command.Parameters.AddWithValue("ids", pr.Discussions.Select(d => d.Id).ToArray());
+        command.Parameters.AddWithValue("bodies", pr.Discussions.Select(d => d.Body).ToArray());
+        command.Parameters.AddWithValue("timestamps", pr.Discussions.Select(d => d.CreatedAt).ToArray());
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private static async Task UpsertPullRequestAsync(

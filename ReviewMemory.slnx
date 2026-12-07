@@ -5,6 +5,7 @@
     <Project Path="src/ReviewMemory.GitHub/ReviewMemory.GitHub.csproj" />
     <Project Path="src/ReviewMemory.Mcp/ReviewMemory.Mcp.csproj" />
     <Project Path="src/ReviewMemory.Storage/ReviewMemory.Storage.csproj" />
+    <Project Path="src/ReviewMemory.Web/ReviewMemory.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ReviewMemory.Cli.Tests/ReviewMemory.Cli.Tests.csproj" />

@@ -137,6 +137,8 @@ internal static class RetrievalBenchmark
         await output.WriteLineAsync(JsonSerializer.Serialize(new
         {
             repository = repo,
+            methodology = "Live uses current GitHub PR data. Indexed uses the last indexed target snapshot " +
+                "and excludes verified decisions. Edits since indexing can affect the score comparison.",
             limit = Limit,
             indexedCorpusSize = preparationPrs.Length,
             cases = results.Count,

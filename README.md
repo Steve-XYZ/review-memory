@@ -121,11 +121,15 @@ dotnet run --project src/ReviewMemory.Cli -- benchmark benchmarks/apache-maka.js
 
 Each case uses the target's opening time as its history cutoff. The indexed run
 conservatively excludes source PRs updated on or after that cutoff and restricts
-retrieval to the manifest's corpus. A manifest without a corpus uses its target
-and labelled source PRs. The report scores source URLs and omits inferred
-outcomes. Both runs use the target metadata
-and files available today. An index rebuild and changes on GitHub can change the
-results, and the pilot labels can be extended as reviewers verify more links.
+retrieval to the manifest's corpus. It excludes verified decisions. A manifest
+without a corpus uses its target and labelled source PRs. The report scores
+source URLs and omits inferred outcomes.
+
+The live run fetches current target data from GitHub. Indexed context uses the
+target's title, body, and files from its last indexing. Since `--prepare` can
+reuse existing index entries, edits since indexing can affect the score
+comparison. An index rebuild and changes on GitHub can change the results, and
+the pilot labels can be extended as reviewers verify more links.
 
 ## Record a verified decision
 
@@ -142,7 +146,13 @@ dotnet run --project src/ReviewMemory.Cli -- decision save \
   --rationale 'The remaining concern can still apply to the current diff.' \
   --by 'Reviewer name'
 dotnet run --project src/ReviewMemory.Cli -- decision list Steve-XYZ/review-memory
-dotnet run --project src/ReviewMemory.Cli -- decision supersede Steve-XYZ/review-memory 1 \
+```
+
+To supersede a decision, replace `DECISION_ID` with the number printed by
+`decision save` or the ID of the intended decision in `decision list`.
+
+```sh
+dotnet run --project src/ReviewMemory.Cli -- decision supersede Steve-XYZ/review-memory DECISION_ID \
   --reason 'The review workflow now evaluates each clause separately.'
 ```
 

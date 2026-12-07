@@ -22,9 +22,13 @@ public static class DbMigrations
         var applied = new List<string>();
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
 
-        await using (var ensure = new NpgsqlCommand(EnsureMigrationsTableSql, connection))
+        await using (var ensure = new NpgsqlCommand("SELECT to_regclass('schema_migrations') IS NULL", connection))
         {
-            await ensure.ExecuteNonQueryAsync(cancellationToken);
+            if (await ensure.ExecuteScalarAsync(cancellationToken) is true)
+            {
+                ensure.CommandText = EnsureMigrationsTableSql;
+                await ensure.ExecuteNonQueryAsync(cancellationToken);
+            }
         }
 
         foreach (var (name, sql) in ReadEmbeddedMigrations())

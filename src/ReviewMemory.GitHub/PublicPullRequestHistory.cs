@@ -9,7 +9,8 @@ using ReviewMemory.Core.Reporting;
 namespace ReviewMemory.GitHub;
 
 public sealed record PublicPullRequestContext(
-    string Repository, int Number, string Title, int EarlierPullRequests, IReadOnlyList<SearchHit> Discussions);
+    string Repository, int Number, string Title, DateTimeOffset OpenedAt, string? TitleSearchTerm,
+    int EarlierPullRequests, IReadOnlyList<SearchHit> Discussions);
 
 public sealed partial class PublicPullRequestHistory
 {
@@ -18,7 +19,11 @@ public sealed partial class PublicPullRequestHistory
     private const string JsonMediaType = "application/vnd.github+json";
     private readonly IConnection _connection;
 
-    public PublicPullRequestHistory() : this(new GitHubClient(new ProductHeaderValue("review-memory")).Connection)
+    public PublicPullRequestHistory() : this(new GitHubClient(new ProductHeaderValue("review-memory")))
+    {
+    }
+
+    public PublicPullRequestHistory(GitHubClient client) : this(client.Connection)
     {
     }
 
@@ -36,7 +41,7 @@ public sealed partial class PublicPullRequestHistory
         var topic = FindTopic(target.Title);
         if (topic is null)
         {
-            return new PublicPullRequestContext(repository.FullName, target.Number, target.Title, 0, []);
+            return new PublicPullRequestContext(repository.FullName, target.Number, target.Title, target.CreatedAt, null, 0, []);
         }
 
         var cutoff = target.CreatedAt;
@@ -56,7 +61,7 @@ public sealed partial class PublicPullRequestHistory
             .ToArray();
         if (earlier.Length == 0)
         {
-            return new PublicPullRequestContext(repository.FullName, target.Number, target.Title, 0, []);
+            return new PublicPullRequestContext(repository.FullName, target.Number, target.Title, cutoff, topic, 0, []);
         }
 
         var files = await GetPagesAsync<PullRequestFile>(
@@ -70,7 +75,7 @@ public sealed partial class PublicPullRequestHistory
             hits.AddRange(discussions);
         }
 
-        return new PublicPullRequestContext(repository.FullName, target.Number, target.Title, earlier.Length,
+        return new PublicPullRequestContext(repository.FullName, target.Number, target.Title, cutoff, topic, earlier.Length,
             hits.OrderByDescending(hit => hit.Score).ThenByDescending(hit => hit.CreatedAt).Take(DiscussionLimit).ToArray());
     }
 
@@ -105,9 +110,12 @@ public sealed partial class PublicPullRequestHistory
             }
 
             var decision = DecisionInferrer.Infer(thread);
+            var sameFile = paths.Contains(thread.Path);
             found.Add(new SearchHit(thread.Id, repo, candidate.Number, candidate.Title, thread.Path, thread.Line,
-                finding.Body, decision.Outcome, decision.Reason, Score(titleMatch, paths.Contains(thread.Path), cutoff, finding.CreatedAt),
-                finding.CreatedAt));
+                finding.Body, decision.Outcome, decision.Reason, Score(titleMatch, sameFile, cutoff, finding.CreatedAt), finding.CreatedAt)
+            {
+                MatchedPath = sameFile ? thread.Path : null,
+            });
         }
 
         foreach (var review in GitHubPullRequestSource.ReviewSummaries(reviews).Where(review => review.CreatedAt < cutoff))

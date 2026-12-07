@@ -49,14 +49,15 @@ An empty array means no matches in this query, not proof that no history exists.
 | `path`, optional `line` | Historical file and diff position. PR-level discussions have an empty `path` and omit `line`. |
 | `finding` | Original discussion text. Inline results include the root comment. |
 | `outcome`, optional `reason` | Keyword-inferred outcome and a possibly truncated reason |
+| Optional `verifiedDecision` | Reviewer-recorded `id`, `scope`, `decision`, `rationale`, `appliesWhen`, `recordedBy`, and `recordedAt` |
 | `score` | Retrieval ranking, not confidence in a decision |
 | `createdAt` | Inline thread creation, review submission, or closing comment creation time |
 
 JSON outcomes are `accepted`, `rejected`, `partiallyAccepted`, and `unknown`.
 PR-level discussions have an `unknown` outcome. Read the source text to determine
 what was decided and why.
-There is no `confidence`, manual/inferred provenance, or `resolved` field in a hit.
-Do not manufacture those fields. A resolved GitHub thread is not proof of acceptance.
+Use `verifiedDecision` for the saved rationale and conditions. Treat `outcome` as
+inference and confirm acceptance in the linked discussion.
 
 Errors set the MCP error flag and contain this shape:
 

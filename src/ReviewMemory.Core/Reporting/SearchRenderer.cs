@@ -19,12 +19,15 @@ public sealed record SearchHit(
     DateTimeOffset CreatedAt,
     PullRequestDiscussionSource? Source = null)
 {
-    public string Url => $"https://github.com/{Repo}/pull/{Number}#{Source switch
-    {
-        PullRequestDiscussionSource.ReviewSummary => "pullrequestreview-",
-        PullRequestDiscussionSource.ClosingComment => "issuecomment-",
-        _ => "discussion_r",
-    }}{ThreadId}";
+    [JsonIgnore]
+    public string? MatchedPath { get; init; }
+
+    [JsonIgnore]
+    public bool MatchedText { get; init; }
+
+    public VerifiedReviewDecision? VerifiedDecision { get; init; }
+
+    public string Url => new ReviewDiscussionReference(Repo, Number, Source, ThreadId).Url;
 }
 
 public static class SearchRenderer
@@ -71,6 +74,14 @@ public static class SearchRenderer
                 writer.WriteLine($"   Resolución: {DescribeOutcome(hit.Outcome, hit.Reason)}");
             }
             writer.WriteLine($"   {hit.Url}");
+            if (hit.VerifiedDecision is { } verified)
+            {
+                writer.WriteLine($"   Verified decision: {verified.Decision}");
+                writer.WriteLine($"   Scope: {verified.Scope}");
+                writer.WriteLine($"   Applies when: {verified.AppliesWhen}");
+                writer.WriteLine($"   Rationale: {verified.Rationale}");
+                writer.WriteLine($"   Recorded by {verified.RecordedBy} on {verified.RecordedAt:yyyy-MM-dd}");
+            }
             if (i < hits.Count - 1)
             {
                 writer.WriteLine();

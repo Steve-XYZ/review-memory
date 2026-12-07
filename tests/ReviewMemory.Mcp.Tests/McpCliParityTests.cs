@@ -75,7 +75,12 @@ public sealed class McpCliParityTests
         var comment = new PullRequestDiscussionData(source.Threads[0].Id, PullRequestDiscussionSource.ClosingComment,
             "Closing because the provider transaction key is already enforced.", source.UpdatedAt);
         await index.UpsertAsync(source with { Discussions = [comment] });
-        var service = new MemoryService(() => ConnectionString);
+        var save = CliProcess.Run("decision", "save", "--source", $"https://github.com/{repo}/pull/8#issuecomment-{comment.Id}",
+            "--scope", "src", "--decision", "Use the existing provider transaction key.", "--applies-when", "The same key is available.",
+            "--rationale", "The existing key handles provider retries.", "--by", "Reviewer", "--connection-string", ConnectionString);
+        Assert.Equal(0, save.ExitCode);
+        var readOnly = new NpgsqlConnectionStringBuilder(ConnectionString) { Options = "-c default_transaction_read_only=on" };
+        var service = new MemoryService(() => readOnly.ConnectionString);
 
         var cli = CliProcess.Run(
             "context", repo, "--pr", "7", "--limit", "10",
@@ -87,6 +92,8 @@ public sealed class McpCliParityTests
         var closingHit = Assert.Single(parity, hit => hit.TryGetProperty("source", out _));
         Assert.Equal("closingComment", closingHit.GetProperty("source").GetString());
         Assert.Equal($"https://github.com/{repo}/pull/8#issuecomment-{comment.Id}", closingHit.GetProperty("url").GetString());
+        Assert.Equal("unknown", closingHit.GetProperty("outcome").GetString());
+        Assert.Equal("src", closingHit.GetProperty("verifiedDecision").GetProperty("scope").GetString());
     }
 
     private static JsonElement[] AssertParity(CliProcess.Result cli, ModelContextProtocol.Protocol.CallToolResult tool, int expectedHits)

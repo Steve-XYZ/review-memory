@@ -9,4 +9,9 @@ public sealed record SearchQuery(
     string Text,
     string? Repo = null,
     IReadOnlyList<string>? Paths = null,
-    int Limit = 10);
+    int Limit = 10)
+{
+    public DateTimeOffset? Before { get; init; }
+    public IReadOnlyList<int>? CandidatePullRequests { get; init; }
+    public bool IncludeVerifiedDecisions { get; init; } = true;
+}

@@ -48,6 +48,19 @@ public sealed class GitHubPullRequestSource : IPullRequestSource
     private static GitHubGraphQLClient? CreateGraphQlClient(string? token) =>
         string.IsNullOrWhiteSpace(token) ? null : new GitHubGraphQLClient(token);
 
+    public async Task<PullRequestData?> GetPublicPullRequestAsync(string owner, string name, int number,
+        CancellationToken cancellationToken = default)
+    {
+        var pullRequest = await _client.PullRequest.Get(owner, name, number).WaitAsync(cancellationToken);
+        if (pullRequest.Base?.Repository is not { Private: false, FullName: not null } repository ||
+            !repository.FullName.Equals($"{owner}/{name}", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return await LoadAsync(owner, name, pullRequest, cancellationToken).WaitAsync(cancellationToken);
+    }
+
     public async IAsyncEnumerable<PullRequestData> GetRecentPullRequestsAsync(
         string owner,
         string name,

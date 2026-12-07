@@ -22,6 +22,7 @@ public static class MemoryTools
                 Returns the same JSON array as the CLI search command with --format json:
                 threadId, repo, number, prTitle, path, line, finding, outcome, reason, score,
                 createdAt, url, and source for PR review summaries or closing comments.
+                An active verifiedDecision may include a saved decision and its scope and conditions.
                 Results can include the target PR's own discussions and
                 discussions on other files in PRs that touched the supplied paths.
                 """,
@@ -39,6 +40,7 @@ public static class MemoryTools
                 limit defaults to 10. The target PR must already be indexed with the CLI.
                 Uses stored PR data; does not fetch the live diff or apply a date cutoff.
                 Returns the same JSON array as the CLI context command with --format json.
+                An active verifiedDecision may include a saved decision for a changed file or its directory.
                 """,
             ReadOnly = true,
             Idempotent = true,

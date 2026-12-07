@@ -82,6 +82,91 @@ public sealed class StorageIntegrationTests
     }
 
     [Fact]
+    public async Task Historical_context_excludes_later_updates_and_keeps_match_evidence()
+    {
+        if (ConnectionString is null)
+        {
+            return;
+        }
+
+        var repo = $"smoke/{Guid.NewGuid():N}";
+        await using var dataSource = NpgsqlDataSource.Create(ConnectionString);
+        await DbMigrations.ApplyAsync(dataSource);
+        var index = new IndexRepository(dataSource);
+        var search = new SearchRepository(dataSource);
+        var cutoff = DateTimeOffset.UtcNow.AddDays(-28);
+        await index.UpsertAsync(SamplePullRequest(repo, 8));
+        await index.UpsertAsync(SamplePullRequest(repo, 9) with { UpdatedAt = cutoff.AddHours(1) });
+        await index.UpsertAsync(SamplePullRequest(repo, 10));
+
+        var asOf = Assert.Single(await search.ContextForPullRequestAsync(repo, 10, new SearchQuery("") { Before = cutoff }));
+        Assert.Equal(8, asOf.Number);
+        Assert.Equal(asOf.Path, asOf.MatchedPath);
+        Assert.Equal(DecisionOutcome.Unknown, asOf.Outcome);
+        Assert.Null(asOf.Reason);
+
+        var current = await search.ContextForPullRequestAsync(repo, 10);
+        Assert.Equal(2, current.Count);
+        Assert.All(current, hit => Assert.Equal(DecisionOutcome.Accepted, hit.Outcome));
+    }
+
+    [Fact]
+    public async Task Verified_decisions_follow_scope_and_keep_their_superseded_history()
+    {
+        if (ConnectionString is null)
+        {
+            return;
+        }
+
+        var repo = $"smoke/{Guid.NewGuid():N}";
+        await using var dataSource = NpgsqlDataSource.Create(ConnectionString);
+        await DbMigrations.ApplyAsync(dataSource);
+        var index = new IndexRepository(dataSource);
+        var search = new SearchRepository(dataSource);
+        var decisions = new VerifiedDecisionRepository(dataSource);
+        var sourcePr = SamplePullRequest(repo, 7);
+        var discussion = new PullRequestDiscussionData(sourcePr.Threads[0].Id, PullRequestDiscussionSource.ReviewSummary,
+            "Use the persisted transaction key on retry.", sourcePr.CreatedAt);
+        sourcePr = sourcePr with
+        {
+            Threads = [],
+            Files = [new PullRequestFileData("docs/retries.md", 1, 0, null)],
+            Discussions = [discussion],
+        };
+        await index.UpsertAsync(sourcePr);
+        await index.UpsertAsync(SamplePullRequest(repo, 8));
+        await index.UpsertAsync(SamplePullRequest(repo, 9) with
+        {
+            Files = [new PullRequestFileData("src-extra/Example.cs", 1, 0, null)],
+        });
+        await index.UpsertAsync(SamplePullRequest(repo, 10) with { Files = [] });
+
+        var source = new ReviewDiscussionReference(repo, 7, discussion.Source, discussion.Id);
+        Assert.Null(await decisions.SaveAsync(source with { Number = 8 }, "src", "Keep the key", "Stable on retry", "Same provider", "Reviewer"));
+        var id = Assert.IsType<long>(await decisions.SaveAsync(source, "src", "Keep the key", "Stable on retry", "Same provider", "Reviewer"));
+        await index.UpsertAsync(sourcePr);
+
+        var match = Assert.Single(await search.ContextForPullRequestAsync(repo, 8, new SearchQuery("", Limit: 1)));
+        Assert.Equal(source.Url, match.Url);
+        Assert.Equal(id, match.VerifiedDecision?.Id);
+        Assert.Equal(DecisionOutcome.Unknown, match.Outcome);
+        Assert.Empty(await search.ContextForPullRequestAsync(repo, 9));
+        var fileless = await search.ContextForPullRequestAsync(repo, 10);
+        Assert.Contains(fileless, hit => hit.Url == source.Url);
+        Assert.All(fileless, hit => Assert.Null(hit.VerifiedDecision));
+        Assert.DoesNotContain(await search.ContextForPullRequestAsync(repo, 8,
+            new SearchQuery("") { IncludeVerifiedDecisions = false }), hit => hit.VerifiedDecision is not null);
+
+        Assert.False(await decisions.SupersedeAsync($"{repo}-other", id, "Different repository"));
+        Assert.True(await decisions.SupersedeAsync(repo, id, "The provider now supplies another key"));
+        Assert.False(await decisions.SupersedeAsync(repo, id, "Repeated command"));
+        Assert.DoesNotContain(await search.ContextForPullRequestAsync(repo, 8), hit => hit.Url == source.Url);
+        var retained = Assert.Single(await decisions.ListAsync(repo));
+        Assert.Equal(source.Url, retained.SourceUrl);
+        Assert.Equal("The provider now supplies another key", retained.SupersededReason);
+    }
+
+    [Fact]
     public async Task Pr_level_discussions_keep_distinct_sources_and_follow_reindexing()
     {
         if (ConnectionString is null)

@@ -15,6 +15,7 @@ public sealed partial class PublicPullRequestHistory
 {
     private const int PullRequestLimit = 4;
     private const int DiscussionLimit = 5;
+    private const string JsonMediaType = "application/vnd.github+json";
     private readonly IConnection _connection;
 
     public PublicPullRequestHistory() : this(new GitHubClient(new ProductHeaderValue("review-memory")).Connection)
@@ -58,8 +59,8 @@ public sealed partial class PublicPullRequestHistory
             return new PublicPullRequestContext(repository.FullName, target.Number, target.Title, 0, []);
         }
 
-        var files = await GetAsync<PullRequestFile[]>(
-            $"repos/{repository.FullName}/pulls/{target.Number}/files", PageOf(100), cancellationToken);
+        var files = await GetPagesAsync<PullRequestFile>(
+            $"repos/{repository.FullName}/pulls/{target.Number}/files", cancellationToken);
         var paths = files.Select(file => file.FileName).ToHashSet(StringComparer.Ordinal);
         var titleTerms = TitleTerms(target.Title).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var hits = new List<SearchHit>();
@@ -90,8 +91,8 @@ public sealed partial class PublicPullRequestHistory
         HashSet<string> paths, HashSet<string> titleTerms, CancellationToken cancellationToken)
     {
         var route = $"repos/{repo}/pulls/{candidate.Number}";
-        var comments = await GetAsync<PullRequestReviewComment[]>($"{route}/comments", PageOf(50), cancellationToken);
-        var reviews = await GetAsync<PullRequestReview[]>($"{route}/reviews", PageOf(50), cancellationToken);
+        var comments = await GetPagesAsync<PullRequestReviewComment>($"{route}/comments", cancellationToken);
+        var reviews = await GetPagesAsync<PullRequestReview>($"{route}/reviews", cancellationToken);
         var titleMatch = TitleTerms(candidate.Title).Count(titleTerms.Contains) / (double)Math.Max(titleTerms.Count, 1);
         var found = new List<SearchHit>();
 
@@ -119,12 +120,25 @@ public sealed partial class PublicPullRequestHistory
     }
 
     private async Task<T> GetAsync<T>(string path, Dictionary<string, string> parameters, CancellationToken cancellationToken) =>
-        (await _connection.Get<T>(new Uri(path, UriKind.Relative), parameters, "application/vnd.github+json", cancellationToken)).Body;
+        (await _connection.Get<T>(new Uri(path, UriKind.Relative), parameters, JsonMediaType, cancellationToken)).Body;
 
-    private static Dictionary<string, string> PageOf(int count) => new()
+    private async Task<IReadOnlyList<T>> GetPagesAsync<T>(string path, CancellationToken cancellationToken)
     {
-        ["per_page"] = count.ToString(CultureInfo.InvariantCulture),
-    };
+        var endpoint = new Uri(path, UriKind.Relative);
+        var parameters = new Dictionary<string, string> { ["per_page"] = "100" };
+        var items = new List<T>();
+
+        for (var page = 1; ; page++)
+        {
+            parameters["page"] = page.ToString(CultureInfo.InvariantCulture);
+            var response = await _connection.Get<T[]>(endpoint, parameters, JsonMediaType, cancellationToken);
+            items.AddRange(response.Body);
+            if (response.HttpResponse.ApiInfo?.Links.ContainsKey("next") != true)
+            {
+                return items;
+            }
+        }
+    }
 
     private static double Score(double titleMatch, bool sameFile, DateTimeOffset cutoff, DateTimeOffset created) =>
         Scoring.Combine(new SearchHitComponents(titleMatch, sameFile ? 1 : 0,

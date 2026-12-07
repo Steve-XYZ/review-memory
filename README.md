@@ -56,7 +56,7 @@ existing index. It falls back to a live lookup when the requested PR is absent
 or the database is unavailable. Use an index of public review history because
 this preview has no authentication.
 
-## Quick start for the CLI
+## Quick start
 
 Requirements:
 

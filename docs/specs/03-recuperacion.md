@@ -193,6 +193,13 @@ Array de records `SearchHit` serializado con indentación de 2 espacios, `camelC
 | `createdAt` | string ISO 8601 | fecha del hilo |
 | `url` | string | Direct GitHub link with an anchor for the source type |
 | `source` | string \| absent | `reviewSummary` or `closingComment`, omitted for inline threads |
+| `verifiedDecision` | object \| absent | Active decision with `id`, `scope`, `decision`, `rationale`, `appliesWhen`, `recordedBy`, and `recordedAt` |
+
+For a query with file paths, active verified decisions match the exact saved
+file or a descendant of the saved directory. These results appear first and can
+bring in source PRs that did not change those files. The original discussion
+keeps its inferred outcome and relevance score. Historical benchmark lookups
+omit verified decisions so later curation cannot affect the comparison.
 
 ```json
 [

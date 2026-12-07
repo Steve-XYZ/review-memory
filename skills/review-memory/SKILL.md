@@ -42,6 +42,10 @@ Outcomes are inferred by keyword rules. They can be wrong, and the returned
 `reason` may be truncated. Neither an outcome nor a high `score` establishes that
 the team made a binding decision or that the current code is correct.
 
+When a result includes `verifiedDecision`, read its rationale and check `scope`
+and `appliesWhen` against the current change. Confirm those conditions in the
+linked discussion before relying on the decision or suppressing a finding.
+
 | Outcome in JSON | How to use it |
 | --- | --- |
 | `accepted` | Check the original concern and fix. Keep a current finding only when the present code independently supports it; cite the earlier discussion when useful. |

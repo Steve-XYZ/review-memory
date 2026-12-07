@@ -1,0 +1,65 @@
+{
+  "repository": "apache/maka",
+  "corpus": [
+    7710, 7711, 7705, 7706, 7707, 7708, 7709, 7702, 7701, 7700,
+    7699, 7698, 7704, 7697, 7696, 7660, 7694, 7692, 7695, 7693,
+    7685, 7684, 7683, 7690, 7691, 7688, 7689, 7686, 7687, 7673,
+    7682, 7678, 7681, 7680, 7675, 7679, 7668, 7561, 7677, 7676,
+    7672, 7674, 7475, 7671, 7670, 7669, 7666, 7665, 7667, 7621,
+    7662, 7664, 7663, 7661, 7659, 7654, 7653, 7652, 7651, 7650,
+    7657, 7656, 7645, 7643, 7642, 7641, 7640, 7639, 7638, 7649
+  ],
+  "cases": [
+    {
+      "pr": 7663,
+      "expected": ["https://github.com/apache/maka/pull/7652#pullrequestreview-6209664448"],
+      "note": "The earlier Notes review covers revision-checked edits and draft cleanup across a move."
+    },
+    {
+      "pr": 7675,
+      "expected": ["https://github.com/apache/maka/pull/7652#pullrequestreview-6209664448"],
+      "note": "The earlier Notes review covers folder-backed IDs and behavior when moving a note."
+    },
+    { "pr": 7659, "expected": [] },
+    { "pr": 7681, "expected": [] },
+    { "pr": 7683, "expected": [] },
+    { "pr": 7685, "expected": [] },
+    { "pr": 7687, "expected": [] },
+    { "pr": 7688, "expected": [] },
+    { "pr": 7689, "expected": [] },
+    { "pr": 7690, "expected": [] },
+    {
+      "pr": 7691,
+      "expected": ["https://github.com/apache/maka/pull/7688#pullrequestreview-6218531247"],
+      "note": "The earlier worker-pill review directs the implementation to reuse the existing drag engine."
+    },
+    { "pr": 7693, "expected": [] },
+    {
+      "pr": 7696,
+      "expected": ["https://github.com/apache/maka/pull/7660#pullrequestreview-6210570509"],
+      "note": "The previous notification review covers activation and deduplication behavior relevant to unread badges."
+    },
+    {
+      "pr": 7699,
+      "expected": ["https://github.com/apache/maka/pull/7654#pullrequestreview-6209666122"],
+      "note": "The earlier Notes review records a test coverage gap for interactive source editing."
+    },
+    {
+      "pr": 7700,
+      "expected": [
+        "https://github.com/apache/maka/pull/7652#pullrequestreview-6209664448",
+        "https://github.com/apache/maka/pull/7663#pullrequestreview-6210854400"
+      ],
+      "note": "The earlier Notes AX reviews document revision checks and differences among tool actions."
+    },
+    {
+      "pr": 7701,
+      "expected": ["https://github.com/apache/maka/pull/7652#pullrequestreview-6209664448"],
+      "note": "The earlier review describes the folder-backed IDs that structured note references depend on."
+    },
+    { "pr": 7702, "expected": [] },
+    { "pr": 7704, "expected": [] },
+    { "pr": 7705, "expected": [] },
+    { "pr": 7706, "expected": [] }
+  ]
+}

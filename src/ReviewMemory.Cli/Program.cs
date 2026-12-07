@@ -1,4 +1,5 @@
 using System.CommandLine;
+using ReviewMemory.Cli;
 using ReviewMemory.Core;
 using ReviewMemory.Core.Reporting;
 using ReviewMemory.GitHub;
@@ -18,6 +19,8 @@ var formatOption = new Option<string>("--format") { DefaultValueFactory = _ => "
 
 var repoArgument = new Argument<string>("repo") { Description = "Repositorio en formato owner/name" };
 var queryArgument = new Argument<string>("query") { Description = "Texto libre a buscar en el historial de reviews" };
+var benchmarkArgument = new Argument<FileInfo>("manifest") { Description = "JSON file of public PRs and expected discussion links" };
+var prepareBenchmarkOption = new Option<bool>("--prepare") { Description = "Index missing PRs and labelled discussions from the manifest" };
 
 var indexCommand = new Command("index", "Descarga y indexa los PRs recientes de un repositorio");
 indexCommand.Add(repoArgument);
@@ -40,10 +43,18 @@ contextCommand.Add(limitOption);
 contextCommand.Add(formatOption);
 contextCommand.Add(connectionStringOption);
 
+var benchmarkCommand = new Command("benchmark", "Compare the live lookup and indexed context on labelled public pull requests");
+benchmarkCommand.Add(benchmarkArgument);
+benchmarkCommand.Add(connectionStringOption);
+benchmarkCommand.Add(tokenOption);
+benchmarkCommand.Add(prepareBenchmarkOption);
+
 var rootCommand = new RootCommand("ReviewMemory: memoria institucional de code review para cualquier reviewer");
 rootCommand.Add(indexCommand);
 rootCommand.Add(searchCommand);
 rootCommand.Add(contextCommand);
+rootCommand.Add(benchmarkCommand);
+rootCommand.Add(VerifiedDecisionCommands.Create(connectionStringOption, ResolveConnectionString));
 
 const int usageError = 2;
 const int runtimeError = 1;
@@ -213,5 +224,23 @@ static string FormatHits(IReadOnlyList<SearchHit> hits, string format) =>
     format is "json"
         ? SearchRenderer.RenderJson(hits)
         : SearchRenderer.RenderConsole(hits);
+
+benchmarkCommand.SetAction(async (parseResult, cancellationToken) =>
+{
+    try
+    {
+        var manifest = parseResult.GetValue(benchmarkArgument)!;
+        await using var dataSource = Npgsql.NpgsqlDataSource.Create(ResolveConnectionString(parseResult.GetValue(connectionStringOption)));
+        await RetrievalBenchmark.RunAsync(manifest, dataSource, ResolveToken(parseResult.GetValue(tokenOption)),
+            parseResult.GetValue(prepareBenchmarkOption), Console.Out, Console.Error, cancellationToken);
+        return 0;
+    }
+    catch (Exception exception) when (exception is IOException or InvalidDataException or System.Text.Json.JsonException or
+                                      Octokit.ApiException or HttpRequestException or Npgsql.NpgsqlException or TimeoutException)
+    {
+        Console.Error.WriteLine($"Benchmark failed. {exception.Message}");
+        return runtimeError;
+    }
+});
 
 return await rootCommand.Parse(args).InvokeAsync();

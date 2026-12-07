@@ -8,7 +8,22 @@ namespace ReviewMemory.Storage;
 
 public sealed class SearchRepository(NpgsqlDataSource dataSource)
 {
-    private const string SelectSql = """
+    private const string VerifiedDecisionJoin = """
+        LEFT JOIN verified_review_decisions v
+            ON @before IS NULL AND v.superseded_at IS NULL AND v.repo = t.pr_repo AND v.pr_number = t.pr_number
+            AND v.source = COALESCE(t.source, 'ReviewThread') AND v.source_id = t.id
+            AND (@paths_empty OR EXISTS (
+                SELECT 1 FROM unnest(@paths) AS requested(path)
+                WHERE requested.path = v.scope OR starts_with(requested.path, v.scope || '/')
+            ))
+        """;
+
+    private const string NoDecisionJoin = """
+        LEFT JOIN (SELECT NULL::bigint AS id, NULL::text AS scope, NULL::text AS decision, NULL::text AS rationale,
+                          NULL::text AS applies_when, NULL::text AS recorded_by, NULL::timestamptz AS recorded_at) v ON false
+        """;
+
+    private const string SelectSql = $$"""
         WITH discussions AS (
             SELECT t.id, t.pr_repo, t.pr_number, t.path, t.line, t.finding, d.outcome, d.reason,
                    t.created_at, t.search_vec, NULL::text AS source
@@ -26,8 +41,8 @@ public sealed class SearchRepository(NpgsqlDataSource dataSource)
             t.path,
             t.line,
             t.finding,
-            t.outcome,
-            t.reason,
+            CASE WHEN @before IS NULL THEN t.outcome END AS outcome,
+            CASE WHEN @before IS NULL THEN t.reason END AS reason,
             t.created_at  AS created_at,
             @w_text * CASE WHEN @has_text
                       THEN LEAST(1.0, ts_rank(t.search_vec, websearch_to_tsquery('english', @text)) * @text_scale)
@@ -38,21 +53,34 @@ public sealed class SearchRepository(NpgsqlDataSource dataSource)
                   JOIN pr_files f
                     ON f.pr_repo = t.pr_repo AND f.pr_number = t.pr_number AND f.path = q.path
               ), 0)
-            + @w_recency * exp(- GREATEST(EXTRACT(EPOCH FROM (now() - t.created_at)) / 86400.0, 0) / @half_life_days)
+            + @w_recency * exp(- GREATEST(EXTRACT(EPOCH FROM (COALESCE(@before, now()) - t.created_at)) / 86400.0, 0) / @half_life_days)
                      AS score,
-            t.source
+            t.source,
+            CASE WHEN t.path = ANY(@paths) THEN t.path ELSE (
+                SELECT min(f.path) FROM pr_files f
+                WHERE f.pr_repo = t.pr_repo AND f.pr_number = t.pr_number AND f.path = ANY(@paths)
+            ) END AS matched_path,
+            @has_text AND t.search_vec @@ websearch_to_tsquery('english', @text) AS matched_text,
+            v.id, v.scope, v.decision, v.rationale, v.applies_when, v.recorded_by, v.recorded_at
         FROM discussions t
         JOIN pull_requests p ON p.repo = t.pr_repo AND p.number = t.pr_number
+        {{VerifiedDecisionJoin}}
         WHERE (@repo IS NULL OR t.pr_repo = @repo)
+          AND (@before IS NULL OR (p.updated_at < @before AND t.created_at < @before))
+          AND (@candidate_prs IS NULL OR t.pr_number = ANY(@candidate_prs))
           AND (@text_is_filter = false OR @has_text = false
                OR t.search_vec @@ websearch_to_tsquery('english', @text))
           AND (@exclude_repo IS NULL OR t.pr_repo <> @exclude_repo OR t.pr_number <> @exclude_number)
-          AND (@paths_empty OR EXISTS (
+          AND (@paths_empty OR v.id IS NOT NULL OR EXISTS (
                   SELECT 1 FROM pr_files f2
                   WHERE f2.pr_repo = t.pr_repo AND f2.pr_number = t.pr_number AND f2.path = ANY(@paths)))
-        ORDER BY score DESC
+        ORDER BY (v.id IS NOT NULL AND NOT @paths_empty) DESC,
+                 score DESC, t.created_at DESC, t.pr_repo, t.pr_number, t.id, t.source
         LIMIT @limit
         """;
+
+    private static readonly string SelectWithoutDecisions =
+        SelectSql.Replace(VerifiedDecisionJoin, NoDecisionJoin, StringComparison.Ordinal);
 
     /// <summary>
     /// Busca discusiones históricas por texto y/o archivos tocados.
@@ -85,7 +113,12 @@ public sealed class SearchRepository(NpgsqlDataSource dataSource)
 
         var limit = options?.Limit ?? 5;
         return await QueryAsync(
-            new SearchQuery(text, repo, paths, limit),
+            new SearchQuery(text, repo, paths, limit)
+            {
+                Before = options?.Before,
+                CandidatePullRequests = options?.CandidatePullRequests,
+                IncludeVerifiedDecisions = paths.Count > 0 && (options?.IncludeVerifiedDecisions ?? true),
+            },
             (Repo: repo, Number: number),
             textIsFilter: false,
             cancellationToken);
@@ -152,7 +185,8 @@ public sealed class SearchRepository(NpgsqlDataSource dataSource)
 
         var hits = new List<SearchHit>();
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(SelectSql, connection);
+        var includeDecisions = query.IncludeVerifiedDecisions && query.Before is null;
+        await using var command = new NpgsqlCommand(includeDecisions ? SelectSql : SelectWithoutDecisions, connection);
         command.Parameters.AddWithValue("has_text", hasText);
         command.Parameters.AddWithValue("text", text);
         command.Parameters.AddWithValue("paths", NpgsqlTypes.NpgsqlDbType.Array | NpgsqlTypes.NpgsqlDbType.Text, paths);
@@ -162,13 +196,17 @@ public sealed class SearchRepository(NpgsqlDataSource dataSource)
         command.Parameters.AddWithValue("exclude_repo", NpgsqlTypes.NpgsqlDbType.Text, exclude?.Repo ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("exclude_number", NpgsqlTypes.NpgsqlDbType.Integer, exclude?.Number ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("limit", limit);
+        command.Parameters.AddWithValue("before", NpgsqlTypes.NpgsqlDbType.TimestampTz,
+            query.Before?.ToUniversalTime() ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue("candidate_prs", NpgsqlTypes.NpgsqlDbType.Array | NpgsqlTypes.NpgsqlDbType.Integer,
+            query.CandidatePullRequests ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("w_text", RankingWeights.TextMatch);
         command.Parameters.AddWithValue("w_file", RankingWeights.FileOverlap);
         command.Parameters.AddWithValue("w_recency", RankingWeights.Recency);
         command.Parameters.AddWithValue("text_scale", RankingWeights.TextScale);
         command.Parameters.AddWithValue("half_life_days", RankingWeights.RecencyHalfLifeDays);
 
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        await using var reader = await ReadHitsAsync(command, includeDecisions, cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
             hits.Add(new SearchHit(
@@ -183,10 +221,29 @@ public sealed class SearchRepository(NpgsqlDataSource dataSource)
                 Reason: reader.IsDBNull(8) ? null : reader.GetString(8),
                 CreatedAt: reader.GetFieldValue<DateTimeOffset>(9),
                 Score: reader.GetDouble(10),
-                Source: reader.IsDBNull(11) ? null : Enum.Parse<PullRequestDiscussionSource>(reader.GetString(11))));
+                Source: reader.IsDBNull(11) ? null : Enum.Parse<PullRequestDiscussionSource>(reader.GetString(11)))
+            {
+                MatchedPath = reader.IsDBNull(12) ? null : reader.GetString(12),
+                MatchedText = reader.GetBoolean(13),
+                VerifiedDecision = reader.IsDBNull(14) ? null : VerifiedDecisionRepository.ReadDecision(reader, 14),
+            });
         }
 
         return hits;
+    }
+
+    private static async Task<NpgsqlDataReader> ReadHitsAsync(NpgsqlCommand command, bool includeDecisions,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await command.ExecuteReaderAsync(cancellationToken);
+        }
+        catch (PostgresException exception) when (includeDecisions && exception.SqlState == PostgresErrorCodes.UndefinedTable)
+        {
+            command.CommandText = SelectWithoutDecisions;
+            return await command.ExecuteReaderAsync(cancellationToken);
+        }
     }
 
     private static DecisionOutcome ParseOutcome(string? outcome) => outcome switch

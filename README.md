@@ -103,6 +103,60 @@ dotnet run --no-build --project src/ReviewMemory.Cli -- search "" --repo owner/r
 `--files` accepts comma-separated paths. Keep `--repo` explicit when searching one
 project: omitting it searches across the repositories in the database.
 
+## Evaluate retrieval
+
+The public pilot compares the same live retrieval the browser uses with indexed
+context. It reports labelled source links recovered in the top five, the number
+of PRs with a match, and lookup latency for both paths. Empty `expected` arrays
+mark unlabelled cases. Suggestions in those cases need a reviewer's judgment.
+
+Use a disposable PostgreSQL index and set `GITHUB_TOKEN` for the public GitHub
+requests. `--prepare` loads missing PRs from the fixed corpus in the manifest
+and checks that every labelled source discussion was indexed.
+
+```sh
+dotnet run --project src/ReviewMemory.Cli -- benchmark benchmarks/apache-maka.json --prepare
+dotnet run --project src/ReviewMemory.Cli -- benchmark benchmarks/apache-maka.json
+```
+
+Each case uses the target's opening time as its history cutoff. The indexed run
+conservatively excludes source PRs updated on or after that cutoff and restricts
+retrieval to the manifest's corpus. A manifest without a corpus uses its target
+and labelled source PRs. The report scores source URLs and omits inferred
+outcomes. Both runs use the target metadata
+and files available today. An index rebuild and changes on GitHub can change the
+results, and the pilot labels can be extended as reviewers verify more links.
+
+## Record a verified decision
+
+After reading the original discussion and confirming its rationale, save the
+decision with a repository-relative scope and the condition that makes it apply.
+The source discussion must already be in the index.
+
+```sh
+dotnet run --project src/ReviewMemory.Cli -- decision save \
+  --source 'https://github.com/Steve-XYZ/review-memory/pull/11#discussion_r3848110974' \
+  --scope skills/review-memory \
+  --decision 'Check which part of a partially accepted finding was addressed.' \
+  --applies-when 'The source identifies which part of the finding was addressed.' \
+  --rationale 'The remaining concern can still apply to the current diff.' \
+  --by 'Reviewer name'
+dotnet run --project src/ReviewMemory.Cli -- decision list Steve-XYZ/review-memory
+dotnet run --project src/ReviewMemory.Cli -- decision supersede Steve-XYZ/review-memory 1 \
+  --reason 'The review workflow now evaluates each clause separately.'
+```
+
+Indexed `context` prioritizes active decisions whose file or directory scope
+matches the target PR. The result keeps the original source link and includes
+`verifiedDecision` separately from the inferred `outcome`. A scope match gives
+the reviewer a candidate decision. Check its conditions against the current code.
+Each discussion can have one active decision. Superseding it keeps the earlier
+record in `decision list` and makes it possible to save a replacement.
+
+For a trusted local browser session, set `REVIEWMEMORY_WEB_SHOW_VERIFIED_DECISIONS=true`
+alongside the repository and database settings above. Enable this only when all
+viewers may read the saved notes, since the preview has no authentication.
+
 ## Configuration
 
 | Variable | Purpose |

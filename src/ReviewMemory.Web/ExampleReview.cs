@@ -17,7 +17,13 @@ internal static class ExampleReview
     [
         new(3848110974, Repository, HistoricalPullRequest, HistoricalTitle, "skills/review-memory/SKILL.md", 40,
             "Explain how to handle a partially accepted finding. The skill also relies on a confidence field the tools do not return.",
-            DecisionOutcome.PartiallyAccepted, null, .66, ReviewDate),
+            DecisionOutcome.PartiallyAccepted, null, .66, ReviewDate)
+        {
+            VerifiedDecision = new VerifiedReviewDecision(0, "skills/review-memory",
+                "Check which part of a partially accepted finding was addressed.",
+                "One accepted part of a discussion can leave a separate concern open.",
+                "The original discussion identifies which part of a finding the change addressed.", "", ReviewDate),
+        },
         new(3848110976, Repository, HistoricalPullRequest, HistoricalTitle, "skills/review-memory/SKILL.md", null,
             "If the PR is missing from the index, continue the review when the CLI is unavailable or indexing fails.",
             DecisionOutcome.Accepted, null, .66, ReviewDate),

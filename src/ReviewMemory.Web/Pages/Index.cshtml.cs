@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Npgsql;
 using Octokit;
+using ReviewMemory.Core;
 using ReviewMemory.Core.Reporting;
 using ReviewMemory.GitHub;
 
@@ -19,6 +20,7 @@ public sealed class IndexModel(PublicPullRequestHistory history, ILogger<IndexMo
     public bool InvalidLink { get; private set; }
     public bool IsExample { get; private set; }
     public int? EarlierPullRequests { get; private set; }
+    public string? TitleSearchTerm { get; private set; }
     public IReadOnlyList<SearchHit> Discussions { get; private set; } = [];
     public string PullRequestUrl => $"https://github.com/{Repository}/pull/{Number}";
 
@@ -75,7 +77,8 @@ public sealed class IndexModel(PublicPullRequestHistory history, ILogger<IndexMo
             }
 
             Discussions = await index.Search.ContextForPullRequestAsync(
-                index.Repository, number, cancellationToken: cancellationToken);
+                index.Repository, number, new SearchQuery("", Limit: 5) { IncludeVerifiedDecisions = index.ShowVerifiedDecisions },
+                cancellationToken);
             Repository = pullRequest.Repo;
             Number = pullRequest.Number;
             PullRequestTitle = pullRequest.Title;
@@ -107,6 +110,7 @@ public sealed class IndexModel(PublicPullRequestHistory history, ILogger<IndexMo
             Number = result.Number;
             PullRequestTitle = result.Title;
             EarlierPullRequests = result.EarlierPullRequests;
+            TitleSearchTerm = result.TitleSearchTerm;
             Discussions = result.Discussions;
         }
         catch (ApiException exception) when (exception is RateLimitExceededException or AbuseException ||

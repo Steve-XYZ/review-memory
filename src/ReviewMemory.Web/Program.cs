@@ -5,7 +5,7 @@ using ReviewMemory.Web;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorPages();
-builder.Services.AddSingleton<PublicPullRequestHistory>();
+builder.Services.AddSingleton(_ => new PublicPullRequestHistory());
 
 var repository = builder.Configuration["REVIEWMEMORY_WEB_REPOSITORY"]?.Trim();
 if (!string.IsNullOrEmpty(repository))
@@ -18,9 +18,10 @@ if (!string.IsNullOrEmpty(repository))
             "Set REVIEWMEMORY_WEB_REPOSITORY to owner/repo and REVIEWMEMORY_CONNECTIONSTRING to an existing public index.");
     }
 
+    var showVerifiedDecisions = builder.Configuration.GetValue<bool>("REVIEWMEMORY_WEB_SHOW_VERIFIED_DECISIONS");
     builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
     builder.Services.AddSingleton(services => new RepositoryIndex(
-        repository, new SearchRepository(services.GetRequiredService<NpgsqlDataSource>())));
+        repository, new SearchRepository(services.GetRequiredService<NpgsqlDataSource>()), showVerifiedDecisions));
 }
 
 var app = builder.Build();

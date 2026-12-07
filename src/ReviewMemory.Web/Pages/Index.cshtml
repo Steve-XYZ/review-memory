@@ -62,7 +62,18 @@
                     }
                     else if (Model.EarlierPullRequests is int earlier)
                     {
-                        <p>Checked @(earlier == 1 ? "1 earlier merged pull request" : $"{earlier} earlier merged pull requests") for review comments and summaries.</p>
+                        @if (Model.TitleSearchTerm is { } term)
+                        {
+                            <p>GitHub title search for “@term” checked @(earlier == 1 ? "1 earlier merged pull request" : $"{earlier} earlier merged pull requests").</p>
+                        }
+                        else
+                        {
+                            <p>The live lookup could not identify a title term to search.</p>
+                        }
+                    }
+                    else
+                    {
+                        <p>Searched the local index for this repository.</p>
                     }
                 </aside>
 
@@ -108,6 +119,35 @@
                                         else if (discussion.Path.Length > 0)
                                         {
                                             <p class="discussion-location"><code>@discussion.Path</code>@(discussion.Line is { } line ? $" · line {line}" : null)</p>
+                                        }
+                                        @if (discussion.MatchedPath is { } sharedPath)
+                                        {
+                                            <p class="discussion-match">@(sharedPath == discussion.Path ? "Discusses a file changed in this PR" : "Earlier PR also changed")
+                                                @if (sharedPath != discussion.Path)
+                                                {
+                                                    <code>@sharedPath</code>
+                                                }
+                                            </p>
+                                        }
+                                        @if (discussion.MatchedText)
+                                        {
+                                            <p class="discussion-match">Indexed text matches terms from this PR.</p>
+                                        }
+                                        @if (discussion.VerifiedDecision is { } verified)
+                                        {
+                                            <section class="verified-decision">
+                                                <h3>@(Model.IsExample ? "Example saved decision" : "Verified decision")</h3>
+                                                <p class="decision-text">@verified.Decision</p>
+                                                <dl>
+                                                    <div><dt>Scope</dt><dd><code>@verified.Scope</code></dd></div>
+                                                    <div><dt>Applies when</dt><dd>@verified.AppliesWhen</dd></div>
+                                                    <div><dt>Rationale</dt><dd>@verified.Rationale</dd></div>
+                                                </dl>
+                                                @if (!Model.IsExample)
+                                                {
+                                                    <p class="decision-recorded">Recorded by @verified.RecordedBy on @verified.RecordedAt.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)</p>
+                                                }
+                                            </section>
                                         }
                                         @if (discussion.Finding.Length > 500)
                                         {

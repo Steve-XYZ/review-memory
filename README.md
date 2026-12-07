@@ -7,7 +7,8 @@ It indexes pull requests, changed files, inline review threads, submitted review
 summaries, and closing comments in PostgreSQL.
 Use the CLI or the stdio MCP server to search that history and find context for an
 indexed PR. Results include the original text, its source link and ranking score,
-plus a file location and inferred outcome where applicable.
+plus a file location and inferred outcome where applicable. The browser preview
+shows related discussions for a GitHub PR URL.
 
 **Status: early prototype.** The implementation has automated tests, but its value
 in day-to-day reviews has not been validated. This README describes the current
@@ -27,7 +28,35 @@ post reviews, approve PRs, or modify the repositories it indexes. Historical
 discussions provide evidence to inspect; they do not establish that the current
 code is correct.
 
-## Quick start
+## Try the browser preview
+
+From the repository root with the .NET 10 SDK:
+
+```sh
+dotnet run --project src/ReviewMemory.Web -- --urls http://localhost:5187
+```
+
+Open [localhost:5187](http://localhost:5187) to see a saved example from this
+project’s public PR history. Paste a public GitHub PR URL to look up related
+discussions without setting up a GitHub token or a database. Live lookups check
+up to four earlier merged PRs with a related title for inline review comments
+and review summaries. GitHub's unauthenticated API rate limit applies.
+
+To prefer an existing CLI index for one public repository, start the web app with
+these settings. Use the exact `owner/repo` spelling in the index.
+
+```sh
+REVIEWMEMORY_WEB_REPOSITORY='owner/repo' \
+REVIEWMEMORY_CONNECTIONSTRING='Host=localhost;Port=5433;Database=reviewmemory;Username=reviewmemory;Password=reviewmemory' \
+  dotnet run --project src/ReviewMemory.Web -- --urls http://localhost:5187
+```
+
+The preview returns up to five discussions. The database path only reads the
+existing index. It falls back to a live lookup when the requested PR is absent
+or the database is unavailable. Use an index of public review history because
+this preview has no authentication.
+
+## Quick start for the CLI
 
 Requirements:
 

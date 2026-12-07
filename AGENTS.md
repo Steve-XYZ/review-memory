@@ -25,6 +25,7 @@ changes separate from documentation cleanup unless the task requires both.
 | `src/ReviewMemory.Storage` | PostgreSQL indexing, search, and embedded SQL migrations |
 | `src/ReviewMemory.Cli` | `index`, `search`, and `context` commands |
 | `src/ReviewMemory.Mcp` | Stdio MCP server exposing `search` and `context` |
+| `src/ReviewMemory.Web` | Browser preview for indexed GitHub pull requests and a saved public example |
 | `tests/ReviewMemory.*.Tests` | xUnit tests for each project |
 | `skills/review-memory/SKILL.md` | Instructions for consuming ReviewMemory during a review |
 | `scripts/package_skill.py` | Build the distributable skill ZIP from an explicit file list |

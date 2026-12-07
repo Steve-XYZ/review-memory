@@ -111,14 +111,17 @@ public sealed class GitHubPullRequestSource : IPullRequestSource
         {
             Discussions =
             [
-                .. reviews.Where(review => review.State != PullRequestReviewState.Pending &&
-                                           review.SubmittedAt != default && !string.IsNullOrWhiteSpace(review.Body))
-                    .Select(review => new PullRequestDiscussionData(review.Id, PullRequestDiscussionSource.ReviewSummary,
-                        review.Body, review.SubmittedAt)),
+                .. ReviewSummaries(reviews),
                 .. closingComments,
             ],
         };
     }
+
+    internal static IEnumerable<PullRequestDiscussionData> ReviewSummaries(IEnumerable<PullRequestReview> reviews) =>
+        reviews.Where(review => review.State != PullRequestReviewState.Pending &&
+                               review.SubmittedAt != default && !string.IsNullOrWhiteSpace(review.Body))
+            .Select(review => new PullRequestDiscussionData(review.Id, PullRequestDiscussionSource.ReviewSummary,
+                review.Body, review.SubmittedAt));
 
     private async Task<IReadOnlyList<PullRequestDiscussionData>> LoadClosingCommentsAsync(
         string owner, string name, Octokit.PullRequest pullRequest)

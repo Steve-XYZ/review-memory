@@ -1,0 +1,139 @@
+@page
+@using System.Globalization
+@using ReviewMemory.Core
+@using ReviewMemory.Core.Decisions
+@model ReviewMemory.Web.Pages.IndexModel
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ReviewMemory</title>
+    <link rel="stylesheet" href="/reviewmemory.css">
+    <script src="/lookup.js" defer></script>
+</head>
+<body>
+    <header class="site-header">
+        <div class="frame">
+            <a class="wordmark" href="/"><span class="mark" aria-hidden="true"></span>ReviewMemory</a>
+        </div>
+    </header>
+
+    <main class="frame">
+        <section class="intro" aria-labelledby="page-title">
+            <h1 id="page-title">Find past review discussions.</h1>
+            <p>Paste a public GitHub pull request URL to see related review history from its repository.</p>
+
+            <form class="lookup" action="/" method="get" aria-label="Look up a pull request">
+                <label for="pr">GitHub pull request URL</label>
+                <div class="lookup-controls">
+                    <input id="pr" name="pr" type="url" value="@Model.Input" required
+                           placeholder="https://github.com/owner/repo/pull/123"
+                           autocomplete="off" spellcheck="false" maxlength="2048"
+                           aria-invalid="@(Model.InvalidLink ? "true" : null)"
+                           aria-describedby="@(Model.InvalidLink ? "lookup-hint lookup-error" : "lookup-hint")">
+                    <button id="lookup-submit" type="submit">Find discussions</button>
+                </div>
+                <div class="lookup-help">
+                    <p id="lookup-hint">Looks up public pull requests. No sign-in required.</p>
+                    <a class="example-link" href="/#review-history">View example <span aria-hidden="true">↓</span></a>
+                </div>
+                <span class="visually-hidden" id="lookup-status" role="status"></span>
+            </form>
+        </section>
+
+        @if (Model.ErrorMessage is { } error)
+        {
+            <section class="notice" aria-labelledby="lookup-error-title">
+                <h2 id="lookup-error-title">Could not look up this pull request</h2>
+                <p id="lookup-error">@error</p>
+            </section>
+        }
+        else if (Model.PullRequestTitle is { } title)
+        {
+            <section class="history" id="review-history" aria-labelledby="history-title">
+                <aside class="pull-request" aria-labelledby="pull-request-title">
+                    <p class="pull-request-label">@(Model.IsExample ? "Example pull request" : "Current pull request")</p>
+                    <h2 id="pull-request-title">@title</h2>
+                    <a class="pr-link" href="@Model.PullRequestUrl">@Model.Repository #@Model.Number</a>
+                    @if (Model.IsExample)
+                    {
+                        <p>Saved from ReviewMemory’s public repository. The entries are short summaries of the original threads.</p>
+                    }
+                    else if (Model.EarlierPullRequests is int earlier)
+                    {
+                        <p>Checked @(earlier == 1 ? "1 earlier merged pull request" : $"{earlier} earlier merged pull requests") for review comments and summaries.</p>
+                    }
+                </aside>
+
+                <div class="results">
+                    <div class="results-heading">
+                        <h2 id="history-title">Related discussions</h2>
+                        <span>@Model.Discussions.Count shown</span>
+                    </div>
+
+                    @if (Model.Discussions.Count == 0)
+                    {
+                        <div class="notice">
+                            <h3>No related discussions found</h3>
+                            <p>@(Model.EarlierPullRequests is not null
+                                ? "The live lookup checks a small sample of earlier pull requests. Try another link."
+                                : "Try another pull request, or expand the repository’s indexed history with the CLI.")</p>
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="history-hint">Check the original discussion and the current changes before applying a past decision.</p>
+                        <ol class="discussions">
+                            @foreach (var discussion in Model.Discussions)
+                            {
+                                var outcome = discussion.Outcome switch
+                                {
+                                    DecisionOutcome.Accepted => "Accepted (inferred)",
+                                    DecisionOutcome.Rejected => "Rejected (inferred)",
+                                    DecisionOutcome.PartiallyAccepted => "Partly accepted (inferred)",
+                                    _ => null,
+                                };
+                                <li>
+                                    <div class="discussion">
+                                        <div class="discussion-meta">
+                                            <a class="source-link" href="@discussion.Url">PR #@discussion.Number <span aria-hidden="true">↗</span><span class="visually-hidden">, open original discussion</span></a>
+                                            <span class="discussion-pr-title">@discussion.PrTitle</span>
+                                            <time datetime="@discussion.CreatedAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)">@discussion.CreatedAt.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)</time>
+                                        </div>
+                                        @if (discussion.Source is { } source)
+                                        {
+                                            <p class="discussion-location">@(source == PullRequestDiscussionSource.ReviewSummary ? "Review summary" : "Closing comment")</p>
+                                        }
+                                        else if (discussion.Path.Length > 0)
+                                        {
+                                            <p class="discussion-location"><code>@discussion.Path</code>@(discussion.Line is { } line ? $" · line {line}" : null)</p>
+                                        }
+                                        @if (discussion.Finding.Length > 500)
+                                        {
+                                            var excerptLength = char.IsHighSurrogate(discussion.Finding[499]) ? 499 : 500;
+                                            <p class="finding">@(discussion.Finding[..excerptLength].TrimEnd())…</p>
+                                            <details class="full-discussion">
+                                                <summary>Read full indexed text</summary>
+                                                <p class="finding">@discussion.Finding</p>
+                                            </details>
+                                        }
+                                        else
+                                        {
+                                            <p class="finding">@discussion.Finding</p>
+                                        }
+                                        @if (outcome is not null)
+                                        {
+                                            <p class="outcome"><strong>@outcome</strong> @discussion.Reason</p>
+                                        }
+                                    </div>
+                                </li>
+                            }
+                        </ol>
+                    }
+                </div>
+            </section>
+        }
+    </main>
+</body>
+</html>

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ReviewMemory.GitHub\ReviewMemory.GitHub.csproj" />
+    <ProjectReference Include="..\ReviewMemory.Storage\ReviewMemory.Storage.csproj" />
+  </ItemGroup>
+
+</Project>

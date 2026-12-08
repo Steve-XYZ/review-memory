@@ -7,7 +7,11 @@ prototype. Its usefulness in day-to-day reviews still needs real-world validatio
 The package contains instructions, a tool reference, and optional Codex display
 metadata. It does not contain the CLI, MCP server, database, or indexed history.
 
-## Prepare the server and index
+## Start without a server
+
+Copy `skills/review-memory-standalone` into your agent’s skill directory (the same parent directories listed below), or load the standalone ZIP. Ask for a review of a real PR using the `review-memory-standalone` skill. It requires the current diff/code and uses only existing authorized GitHub access or supplied review discussions. It does not require a separate database, MCP server, account, or token. It cannot query stored verified decisions or provide a persistent index. If history is unavailable, it completes a normal review and reports the limitation.
+
+## Prepare the server and index (indexed edition)
 
 Follow the [README quick start](../README.md#quick-start) to build ReviewMemory,
 start PostgreSQL, and index a repository you can access. Then configure the MCP
@@ -115,17 +119,11 @@ Run from the ReviewMemory checkout with Python 3.10 or newer:
 python3 scripts/package_skill.py
 ```
 
-This creates `out/skills/review-memory.zip`. The archive contains one
-`review-memory/` folder with `SKILL.md`, `references/tools.md`, and
-`agents/openai.yaml`. The packager includes only those files, so it does not copy
-the application, local configuration, tokens, or indexed history into the package.
+This creates two archives: `out/skills/review-memory.zip` (indexed edition) and `out/skills/review-memory-standalone.zip` (standalone edition). Each includes a single skill folder with `SKILL.md`, `LICENSE`, and `NOTICE`. The indexed edition also contains `references/tools.md` and `agents/openai.yaml`. The allowlists exclude application code, configuration, tokens, and indexed history.
 
-CI builds the same ZIP and uploads an artifact named `review-memory-skill`.
-Download that artifact from the workflow run and extract the inner
-`review-memory.zip`. GitHub's artifact download is a wrapper around the package.
+CI builds both ZIPs and uploads `review-memory-skill` and `review-memory-standalone-skill` artifacts. Download the appropriate artifact from the workflow run and extract the inner ZIP. GitHub's artifact download is a wrapper around the package.
 You can always rebuild the package from the corresponding source commit.
 
 The ZIP follows [Agensi's documented single-skill layout](https://www.agensi.io/docs/packaging):
 exactly one `SKILL.md`, with supporting text files. This does not establish
-marketplace approval or compatibility with a buyer's configured agent. Keep the
-server and indexing prerequisites visible in any listing.
+marketplace approval or compatibility with a buyer's configured agent. Only the standalone edition is intended for Agensi: it does not depend on a custom MCP server. See [the prepared listing](agensi-listing.md).

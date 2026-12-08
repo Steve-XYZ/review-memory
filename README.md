@@ -15,6 +15,12 @@ in day-to-day reviews has not been validated. This README describes the current
 implementation. The specifications and some runtime messages still contain
 Spanish text.
 
+## Start with the standalone skill
+
+The [standalone skill](skills/review-memory-standalone/SKILL.md) uses the agent’s existing authorized GitHub tools or CLI to consult relevant review history. It needs no custom server or database. It does not persist or index decisions. Use it to try the workflow before setting up the indexed edition below.
+
+Build both skill ZIPs with `python3 scripts/package_skill.py`. See the [installation guide](docs/review-skill.md) and [product roadmap](docs/product-roadmap.md).
+
 ## What it does
 
 - Indexes recently updated GitHub PRs and their review discussions.
@@ -290,9 +296,7 @@ To build the distributable ZIP with Python 3.10 or newer:
 python3 scripts/package_skill.py
 ```
 
-The result is `out/skills/review-memory.zip`. CI also attaches it to the
-`review-memory-skill` artifact. See the guide for the package contents and download
-steps.
+This builds `out/skills/review-memory.zip` and `out/skills/review-memory-standalone.zip`. CI attaches each to its own artifact. Both contain the applicable license and attribution notice. See the guide for package contents and download steps.
 
 ## Current limitations
 
@@ -330,3 +334,7 @@ to run them against a dedicated disposable database.
 - [Specification index](docs/specs/README.md): product intent, architecture,
   retrieval, CLI contracts, decision inference, and roadmap.
 - [CI workflow](.github/workflows/ci.yml): build and test configuration.
+
+## License
+
+[Apache-2.0](LICENSE). See [NOTICE](NOTICE) for project attribution. Third-party components retain their own licenses.

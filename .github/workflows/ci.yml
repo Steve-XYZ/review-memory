@@ -47,3 +47,8 @@ jobs:
           name: review-memory-skill
           path: out/skills/review-memory.zip
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: review-memory-standalone-skill
+          path: out/skills/review-memory-standalone.zip
+          if-no-files-found: error

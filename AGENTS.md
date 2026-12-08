@@ -91,8 +91,7 @@ python3 -m unittest discover -s tests -p 'test_package_skill.py' -v
 python3 scripts/package_skill.py
 ```
 
-The ZIP includes only the files listed in the packager. Update that list and its
-archive-content test when adding a required skill resource. Keep setup docs outside
+Both ZIPs include only the files listed in the packager, plus the repository license and attribution notice. Update the corresponding allowlist and archive-content test when adding a required skill resource. Keep the standalone edition independent of the custom MCP server and database. Keep setup docs outside
 the runtime skill package. Review changes to the skill alongside the MCP server's
 instructions so they do not give agents conflicting workflows.
 

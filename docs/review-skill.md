@@ -121,12 +121,9 @@ python3 scripts/package_skill.py
 
 This creates two archives: `out/skills/review-memory.zip` (indexed edition) and `out/skills/review-memory-standalone.zip` (standalone edition). Each includes a single skill folder with `SKILL.md`, `LICENSE`, and `NOTICE`. The indexed edition also contains `references/tools.md` and `agents/openai.yaml`. The allowlists exclude application code, configuration, tokens, and indexed history.
 
-CI builds the same ZIP and uploads an artifact named `review-memory-skill`.
-Download that artifact from the workflow run and extract the inner
-`review-memory.zip`. GitHub's artifact download is a wrapper around the package.
+CI builds both ZIPs and uploads `review-memory-skill` and `review-memory-standalone-skill` artifacts. Download the appropriate artifact from the workflow run and extract the inner ZIP. GitHub's artifact download is a wrapper around the package.
 You can always rebuild the package from the corresponding source commit.
 
 The ZIP follows [Agensi's documented single-skill layout](https://www.agensi.io/docs/packaging):
 exactly one `SKILL.md`, with supporting text files. This does not establish
-marketplace approval or compatibility with a buyer's configured agent. Keep the
-server and indexing prerequisites visible in any listing.
+marketplace approval or compatibility with a buyer's configured agent. Only the standalone edition is intended for Agensi: it does not depend on a custom MCP server. See [the prepared listing](agensi-listing.md).
